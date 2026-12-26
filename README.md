@@ -1,3 +1,5 @@
+**简体中文补丁（Windows）** · [安装、检查与还原](patch/README.md) · 包含界面与菜单汉化、引导式教学和知识图谱中文提取。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lh_banner_dark.png">
