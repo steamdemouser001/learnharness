@@ -74,8 +74,7 @@ import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
-import { discoverTopics, neighborhood } from "./graph-topics.ts";
-import { clusterHue } from "./cluster-geometry.ts";
+import { discoverTopics, neighborhood, groupHues } from "./graph-topics.ts";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
@@ -1085,6 +1084,7 @@ export function GraphView({
 	const [scope, setScope] = useState<{group: string} | {node: string} | null>(null);
 	const topics = useMemo(() => snapshot ? discoverTopics(snapshot) : [], [snapshot]);
 	const groups = byTopic ? topics : snapshot?.clusters;
+	const hues = useMemo(() => groupHues(groups ?? []), [groups]);
 	const baseIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, folderVisibleIds) : new Set<string>(),
 		[snapshot, query, folderVisibleIds]);
 	const counts = useMemo(() => {
@@ -1632,7 +1632,7 @@ export function GraphView({
 
 
 			{snapshot && !isEmpty && (
-				<div className="lh-no-drag absolute left-3 top-16 z-[5] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border bg-card/95 text-xs shadow-sm backdrop-blur-md" onKeyDown={e => {
+				<div className="lh-no-drag absolute left-14 top-16 z-[5] max-w-[calc(100%-4rem)] overflow-hidden rounded-2xl border bg-card/95 text-xs shadow-sm backdrop-blur-md" onKeyDown={e => {
 					if (e.key === "Escape") setExpanded(false);
 				}}>
 					<div className="flex items-center gap-1 p-1">
@@ -1650,7 +1650,7 @@ export function GraphView({
 						<p className="px-2 py-2 leading-5 text-muted-foreground">{byTopic ? "按推理关系和名称关键词分组，以核心知识点命名。" : "按知识点首次出现的会话或笔记分组。"}</p>
 						<div className="max-h-[36vh] overflow-y-auto">
 							{counts.map(g => <button type="button" key={g.id} title={g.label ?? undefined} aria-pressed={group?.id === g.id} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent aria-pressed:bg-accent" onClick={() => focusScope({group: g.id})}>
-								<span className="size-2.5 shrink-0 rounded-full" style={{backgroundColor:`hsl(${clusterHue(g.id)} 62% 52%)`}} />
+								<span className="size-2.5 shrink-0 rounded-full" style={{backgroundColor:`hsl(${hues.get(g.id)} 62% 52%)`}} />
 								<span className="flex-1 truncate text-left">{g.label ?? "未命名来源"}</span><span className="tabular-nums text-muted-foreground">{g.count}</span>
 							</button>)}
 							{!counts.length && <p className="p-2">当前范围暂无分组</p>}

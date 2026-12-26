@@ -54,6 +54,7 @@
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import type { Simulation, SimulationLinkDatum } from "d3-force";
+import { groupHues } from "./graph-topics.ts";
 import { clusterHue, type Pt } from "./cluster-geometry.ts";
 import type { RenderedMode } from "@/src/core";
 import {
@@ -571,12 +572,17 @@ function drawNameLines(
 	lines: string[],
 	world: WorldSizes,
 	color: string,
+	paper: string,
 ): void {
+	context.strokeStyle = paper;
+	context.lineJoin = "round";
+	context.lineWidth = world.labelSize * 0.32;
 	context.fillStyle = color;
 	context.textAlign = "center";
 	context.textBaseline = "top";
 	const firstTop = y + world.nodeR + world.labelGap;
 	for (let i = 0; i < lines.length; i++) {
+		context.strokeText(lines[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
 		context.fillText(lines[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
 	}
 }
@@ -659,11 +665,12 @@ export class GraphCanvasRenderer {
 	// changes (geoVersion). Camera moves just re-rasterize the same paths.
 	private geoVersion = 0; // bump = geometry inputs changed
 	private builtVersion = -1; // version the cache was built at
+	private hues = new Map<string, number>();
 	private readonly colorsById = new Map<string, string>();
 	private readonly discs = new Map<string, Path2D>();
 	private readonly adjacent = new Map<string, Set<string>>();
 	private readonly labelWidths = new Map<string, number>();
-	private nodesPath: Path2D | null = null;
+
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
 	private regionCanvas: HTMLCanvasElement | null = null;
@@ -904,9 +911,10 @@ export class GraphCanvasRenderer {
 	setGroups(groups: CanvasCluster[]): void {
 		if (!this.data) return;
 		this.data.clusters = groups;
+		this.hues = groupHues(groups);
 		this.colorsById.clear();
 		for (const group of groups) {
-			const color = `hsl(${clusterHue(group.id)} 62% ${this.data.colors.clusterLightness.ring}%)`;
+			const color = `hsl(${this.hues.get(group.id)} 62% ${this.data.colors.clusterLightness.ring}%)`;
 			for (const id of group.members) this.colorsById.set(id, color);
 		}
 		this.buildSim();
@@ -1309,7 +1317,6 @@ export class GraphCanvasRenderer {
 
 		// Node discs: one Path2D, one fill() per frame. Implication nodes
 		// are pure geometry — never a disc, never a label, never picked.
-		const nodesPath = new Path2D();
 		this.discs.clear();
 		for (const n of data.nodes) {
 			if (!isVisible(n.id) || isImpNodeId(n.id)) continue;
@@ -1319,8 +1326,7 @@ export class GraphCanvasRenderer {
 			path.moveTo(n.x + nodeR, n.y);
 			path.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
 		}
-		for (const path of this.discs.values()) nodesPath.addPath(path);
-		this.nodesPath = nodesPath;
+
 
 		// Edge shafts + arrowheads (rendering arc, owner 2026-09-30): all
 		// arrows are PLAIN single shafts — the old double-shaft glyph is
@@ -1479,22 +1485,22 @@ export class GraphCanvasRenderer {
 		data.clusters.forEach((cluster) => {
 			let members = 0;
 			let sumX = 0;
-			let sumY = 0;
+			let topY = Infinity;
 			for (const id of cluster.members) {
 				if (!isVisible(id)) continue;
 				const n = this.nodeById.get(id);
 				if (!n) continue;
 				members++;
 				sumX += n.x;
-				sumY += n.y;
+				topY = Math.min(topY,n.y);
 			}
 			if (members > 0) {
 				this.regionMeta.push({
 					id: cluster.id,
 					label: cluster.label || null,
 					cx: sumX / members,
-					cy: sumY / members,
-					hue: clusterHue(cluster.id),
+					cy: topY,
+					hue: this.hues.get(cluster.id) ?? clusterHue(cluster.id),
 					lines: null,
 				});
 			}
@@ -1578,7 +1584,7 @@ export class GraphCanvasRenderer {
 		// — they double-counted where nodes sit on edges (user-identified
 		// hot spots, when clusters were edge-based).
 		data.clusters.forEach((cluster, ci) => {
-			const hue = clusterHue(cluster.id);
+			const hue = this.hues.get(cluster.id) ?? clusterHue(cluster.id);
 			// Full-opacity strokes: alpha is applied ONCE at the very end
 			// (dilate at 1 → blur → scale by edgeAlpha). Baking per-stroke
 			// alpha in here made source-over stacking ACCUMULATE it — an
@@ -1706,14 +1712,14 @@ export class GraphCanvasRenderer {
 			this.regionBuiltVersion = this.geoVersion;
 		}
 		if (this.builtVersion !== this.geoVersion) this.buildGeometry();
-		if (!this.nodesPath) return;
+		if (!this.discs.size) return;
 
 		const { x: tx, y: ty, k } = this.transform;
 		// THE camera: one transform, then everything is world coordinates.
 		ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
 
 		const ratio = zoomRatioOf(this.kFit, k);
-		const nodeAlpha = labelAlpha(ratio, settings.labelZoom);
+		const nodeAlpha = this.visible && this.labelLines.size <= 30 ? 1 : labelAlpha(ratio, settings.labelZoom);
 		const focus = this.hoverId;
 		const regionAlpha = focus ? 0 : 1 - nodeAlpha;
 		const nearby = new Set<string>();
@@ -1739,6 +1745,13 @@ export class GraphCanvasRenderer {
 			return true;
 		}
 		const { nodeR, glowOuter } = this.world;
+		const fontSize = Math.min(22/k, Math.max((focus || this.visible ? 13 : 11)/k,this.world.labelSize));
+		const caption = { ...this.world, labelSize: fontSize };
+		const font = `${LABEL_WEIGHT} ${fontSize}px ${data.fontFamily}`;
+		const paper = data.colors.clusterLightness.label > 50 ? "#171a22" : "#ffffff";
+		const reserveName = (n: CanvasNode, lines: string[]) => reserve(n.x,n.y+nodeR+caption.labelGap,
+			(this.labelWidths.get(n.id) ?? 0)*fontSize/this.world.labelSize,lines.length*fontSize*LABEL_LINE_HEIGHT);
+		if (focus && this.hoverNode) reserveName(this.hoverNode,this.labelLines.get(focus) ?? []);
 
 		// 1. Cluster regions: one tiny world-space bitmap blit. The upscale
 		//    blur is the region softness; adjacent cluster tints blend
@@ -1810,12 +1823,12 @@ export class GraphCanvasRenderer {
 		if (nodeAlpha > 0.01 || focus) {
 			ctx.save();
 			ctx.globalAlpha = focus ? 1 : nodeAlpha;
-			ctx.font = this.worldLabelFont;
+			ctx.font = font;
 			for (const [id, lines] of this.labelLines) {
 				const n = this.nodeById.get(id);
 				if (!n || (focus && (!nearby.has(id) || id === focus))) continue;
-				if (!reserve(n.x,n.y+nodeR+this.world.labelGap,this.labelWidths.get(id) ?? 0,lines.length*this.world.labelSize*LABEL_LINE_HEIGHT)) continue;
-				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);
+				if (!reserveName(n,lines)) continue;
+				drawNameLines(ctx, n.x, n.y, lines, caption, data.colors.label, paper);
 			}
 			ctx.restore();
 		}
@@ -1839,8 +1852,8 @@ export class GraphCanvasRenderer {
 				ctx.fill("evenodd");
 				ctx.save();
 				ctx.globalAlpha = this.hoverFade;
-				ctx.font = this.worldLabelFont;
-				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, data.colors.hoverText);
+				ctx.font = font;
+				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], caption, data.colors.hoverText, paper);
 				ctx.restore();
 			}
 		}
@@ -1868,15 +1881,16 @@ export class GraphCanvasRenderer {
 				if (!rm.lines) continue;
 				const width = Math.max(0,...rm.lines.map(line => ctx.measureText(line).width)) + 18/k;
 				const height = lineH * rm.lines.length + 8/k;
-				if (!reserve(rm.cx,rm.cy-height/2,width,height)) continue;
+				const cy = Math.max((58-ty)/k+height/2,rm.cy-nodeR-12/k-height/2);
+				if (rm.cy*k+ty < 0 || !reserve(rm.cx,cy-height/2,width,height)) continue;
 				ctx.fillStyle = data.colors.clusterLightness.label > 50 ? "rgba(18,22,32,.90)" : "rgba(255,255,255,.92)";
-				ctx.beginPath(); ctx.roundRect(rm.cx-width/2,rm.cy-height/2,width,height,9/k); ctx.fill();
+				ctx.beginPath(); ctx.roundRect(rm.cx-width/2,cy-height/2,width,height,9/k); ctx.fill();
 				ctx.strokeStyle = `hsla(${rm.hue}, 55%, 52%, .35)`;
 				ctx.lineWidth = 1/k; ctx.stroke();
 				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
 				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
 				for (let i = 0; i < rm.lines.length; i++) {
-					ctx.fillText(rm.lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
+					ctx.fillText(rm.lines[i]!, rm.cx, cy + firstOffset + i * lineH);
 				}
 			}
 			ctx.restore();

@@ -89,3 +89,9 @@ export function neighborhood(graph: Input, id: string) {
 	}
 	return [...ids];
 }
+
+// Spread the largest groups around the hue wheel first. The directory and
+// canvas share the same order, independent of filtering and camera motion.
+export function groupHues(groups: readonly {id: string}[]) {
+	return new Map(groups.map(({id}, i) => [id, Math.round((211 + i * 137.508) % 360)]));
+}
