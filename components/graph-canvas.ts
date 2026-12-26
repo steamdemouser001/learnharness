@@ -659,6 +659,10 @@ export class GraphCanvasRenderer {
 	// changes (geoVersion). Camera moves just re-rasterize the same paths.
 	private geoVersion = 0; // bump = geometry inputs changed
 	private builtVersion = -1; // version the cache was built at
+	private readonly colorsById = new Map<string, string>();
+	private readonly discs = new Map<string, Path2D>();
+	private readonly adjacent = new Map<string, Set<string>>();
+	private readonly labelWidths = new Map<string, number>();
 	private nodesPath: Path2D | null = null;
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
@@ -774,6 +778,14 @@ export class GraphCanvasRenderer {
 
 	setData(data: CanvasData): void {
 		this.data = data;
+		this.adjacent.clear();
+		for (const {from,to} of data.edges) {
+			for (const [a,b] of [[from,to],[to,from]] as const) {
+				const neighbors = this.adjacent.get(a) ?? new Set<string>();
+				neighbors.add(b);
+				this.adjacent.set(a, neighbors);
+			}
+		}
 		this.nodeById = new Map(data.nodes.map((n) => [n.id, n]));
 		let minX = Infinity;
 		let minY = Infinity;
@@ -889,8 +901,38 @@ export class GraphCanvasRenderer {
 		if (changed) this.markDirty();
 	}
 
+	setGroups(groups: CanvasCluster[]): void {
+		if (!this.data) return;
+		this.data.clusters = groups;
+		this.colorsById.clear();
+		for (const group of groups) {
+			const color = `hsl(${clusterHue(group.id)} 62% ${this.data.colors.clusterLightness.ring}%)`;
+			for (const id of group.members) this.colorsById.set(id, color);
+		}
+		this.buildSim();
+		this.geoVersion++;
+		this.markDirty();
+	}
+
+	frameVisible(): void {
+		const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+		if (!this.data || Math.min(w,h) < 10) return;
+		let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+		for (const n of this.data.nodes) {
+			if (this.visible && !this.visible.has(n.id)) continue;
+			minX = Math.min(minX,n.x); minY = Math.min(minY,n.y);
+			maxX = Math.max(maxX,n.x); maxY = Math.max(maxY,n.y);
+		}
+		if (!Number.isFinite(minX)) return;
+		const fit = fitTransform({minX,minY,maxX,maxY},w,h,Math.min(96,w/5,h/5));
+		const k = Math.max(0.02, Math.min(40, fit.k, 16 / (this.settings?.labelSize || 3)));
+		select(this.canvas).call(this.zoomBehavior.transform,
+			zoomIdentity.translate((w-(minX+maxX)*k)/2,(h-(minY+maxY)*k)/2).scale(k));
+	}
+
 	setVisible(visible: ReadonlySet<string> | null): void {
 		this.visible = visible;
+		if (visible && this.hoverId && !visible.has(this.hoverId)) this.setHover(null);
 		this.geoVersion++; // member visibility changes hulls + paths
 		this.markDirty();
 	}
@@ -1268,11 +1310,16 @@ export class GraphCanvasRenderer {
 		// Node discs: one Path2D, one fill() per frame. Implication nodes
 		// are pure geometry — never a disc, never a label, never picked.
 		const nodesPath = new Path2D();
+		this.discs.clear();
 		for (const n of data.nodes) {
 			if (!isVisible(n.id) || isImpNodeId(n.id)) continue;
-			nodesPath.moveTo(n.x + nodeR, n.y);
-			nodesPath.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
+			const color = this.colorsById.get(n.id) ?? data.colors.node;
+			const path = this.discs.get(color) ?? new Path2D();
+			this.discs.set(color,path);
+			path.moveTo(n.x + nodeR, n.y);
+			path.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
 		}
+		for (const path of this.discs.values()) nodesPath.addPath(path);
 		this.nodesPath = nodesPath;
 
 		// Edge shafts + arrowheads (rendering arc, owner 2026-09-30): all
@@ -1319,12 +1366,17 @@ export class GraphCanvasRenderer {
 		// never per frame. Wrap width keeps the bigger-label/bigger-wrap
 		// behavior from the sigma era.
 		this.labelLines = new Map();
+		this.labelWidths.clear();
 		const ctx = this.ctx;
 		const prevFont = ctx.font;
 		ctx.font = this.worldLabelFont;
 		const maxW = LABEL_MAX_WIDTH * (settings.labelSize / LABEL_SIZE);
 		for (const n of data.nodes) {
-			if (isVisible(n.id) && !isImpNodeId(n.id)) this.labelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
+			if (isVisible(n.id) && !isImpNodeId(n.id)) {
+				const lines = wrapLabel(ctx, n.label, maxW);
+				this.labelLines.set(n.id, lines);
+				this.labelWidths.set(n.id, Math.max(0, ...lines.map(line => ctx.measureText(line).width)));
+			}
 		}
 		ctx.font = prevFont;
 	}
@@ -1662,7 +1714,30 @@ export class GraphCanvasRenderer {
 
 		const ratio = zoomRatioOf(this.kFit, k);
 		const nodeAlpha = labelAlpha(ratio, settings.labelZoom);
-		const regionAlpha = 1 - nodeAlpha;
+		const focus = this.hoverId;
+		const regionAlpha = focus ? 0 : 1 - nodeAlpha;
+		const nearby = new Set<string>();
+		if (focus) {
+			nearby.add(focus);
+			for (const id of this.adjacent.get(focus) ?? []) {
+				if (this.visible && !this.visible.has(id)) continue;
+				nearby.add(id);
+				if (isImpNodeId(id)) for (const p of this.adjacent.get(id) ?? []) nearby.add(p);
+			}
+		}
+		// Screen-space occupancy grid shared by region and node captions.
+		const taken = new Set<number>();
+		const stride = Math.ceil(w / 8) + 2;
+		function reserve(x: number, y: number, width: number, height: number) {
+			const left = Math.max(0,Math.floor(((x-width/2)*k+tx-3)/8));
+			const right = Math.min(stride-1,Math.floor(((x+width/2)*k+tx+3)/8));
+			const top = Math.max(0,Math.floor((y*k+ty-2)/8));
+			const bottom = Math.min(Math.ceil(h/8),Math.floor(((y+height)*k+ty+2)/8));
+			if (left > right || top > bottom) return false;
+			for (let i=top;i<=bottom;i++) for (let j=left;j<=right;j++) if (taken.has(i*stride+j)) return false;
+			for (let i=top;i<=bottom;i++) for (let j=left;j<=right;j++) taken.add(i*stride+j);
+			return true;
+		}
 		const { nodeR, glowOuter } = this.world;
 
 		// 1. Cluster regions: one tiny world-space bitmap blit. The upscale
@@ -1672,7 +1747,9 @@ export class GraphCanvasRenderer {
 		if (this.regionCanvas && this.regionRect) {
 			const { minX, minY, w, h } = this.regionRect;
 			ctx.imageSmoothingEnabled = true;
+			ctx.globalAlpha = focus ? 0.28 : 0.7;
 			ctx.drawImage(this.regionCanvas, minX, minY, w, h);
+			ctx.globalAlpha = 1;
 		}
 
 		// 3. Edges: shafts + arrowheads from cached paths; width constant on
@@ -1686,23 +1763,58 @@ export class GraphCanvasRenderer {
 			ctx.fillStyle = data.colors.edge;
 			ctx.lineWidth = settings.edgeWidth / k;
 			ctx.lineCap = "round";
+			ctx.globalAlpha = focus ? 0.11 : 0.48;
 			ctx.stroke(this.shaftsPath);
 			ctx.fill(this.headsPath);
 		}
 
-		// 4. Nodes: one cached Path2D, one fill.
-		ctx.fillStyle = data.colors.node;
-		ctx.fill(this.nodesPath);
+		ctx.globalAlpha = focus ? 0.24 : 1;
+		for (const [color,path] of this.discs) {
+			ctx.fillStyle = color;
+			ctx.fill(path);
+		}
+		ctx.globalAlpha = 1;
+		if (focus) {
+			ctx.save();
+			ctx.lineWidth = Math.max(1.6,settings.edgeWidth) / k;
+			ctx.strokeStyle = this.colorsById.get(focus) ?? data.colors.hoverText;
+			ctx.fillStyle = ctx.strokeStyle;
+			if (settings.edgeWidth > 0) for (const e of data.edges) {
+				if (!nearby.has(e.from) || !nearby.has(e.to) || (this.visible && (!this.visible.has(e.from) || !this.visible.has(e.to)))) continue;
+				const a = this.nodeById.get(e.from), b = this.nodeById.get(e.to);
+				if (!a || !b) continue;
+				const joint = isImpNodeId(e.to);
+				const g = arrowGeometry(a,b,isImpNodeId(e.from) ? 0 : nodeR,joint ? 0 : nodeR,settings.arrowLength);
+				if (!g) continue;
+				ctx.beginPath(); ctx.moveTo(g.shaftFrom.x,g.shaftFrom.y);
+				const end = joint ? g.tip : g.shaftTo;
+				ctx.lineTo(end.x,end.y); ctx.stroke();
+				if (!joint) {
+					ctx.beginPath(); ctx.moveTo(g.tip.x,g.tip.y); ctx.lineTo(g.left.x,g.left.y); ctx.lineTo(g.right.x,g.right.y); ctx.fill();
+				}
+			}
+			for (const id of nearby) {
+				const n = this.nodeById.get(id);
+				if (!n || isImpNodeId(id) || (this.visible && !this.visible.has(id))) continue;
+				ctx.fillStyle = this.colorsById.get(id) ?? data.colors.node;
+				ctx.beginPath(); ctx.arc(n.x,n.y,nodeR,0,Math.PI*2); ctx.fill();
+				if (id === focus) {
+					ctx.beginPath(); ctx.arc(n.x,n.y,nodeR+4/k,0,Math.PI*2); ctx.stroke();
+				}
+			}
+			ctx.restore();
+		}
 
 		// 6. Node labels — one global gate, faded together. World-scaled
 		// with the graph (they grow as you zoom in, Obsidian-style).
-		if (nodeAlpha > 0.01) {
+		if (nodeAlpha > 0.01 || focus) {
 			ctx.save();
-			ctx.globalAlpha = nodeAlpha;
+			ctx.globalAlpha = focus ? 1 : nodeAlpha;
 			ctx.font = this.worldLabelFont;
 			for (const [id, lines] of this.labelLines) {
 				const n = this.nodeById.get(id);
-				if (!n) continue;
+				if (!n || (focus && (!nearby.has(id) || id === focus))) continue;
+				if (!reserve(n.x,n.y+nodeR+this.world.labelGap,this.labelWidths.get(id) ?? 0,lines.length*this.world.labelSize*LABEL_LINE_HEIGHT)) continue;
 				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);
 			}
 			ctx.restore();
@@ -1754,6 +1866,13 @@ export class GraphCanvasRenderer {
 			const lineH = (settings.clusterLabelSize * REGION_LABEL_LINE_HEIGHT) / k;
 			for (const rm of this.regionMeta) {
 				if (!rm.lines) continue;
+				const width = Math.max(0,...rm.lines.map(line => ctx.measureText(line).width)) + 18/k;
+				const height = lineH * rm.lines.length + 8/k;
+				if (!reserve(rm.cx,rm.cy-height/2,width,height)) continue;
+				ctx.fillStyle = data.colors.clusterLightness.label > 50 ? "rgba(18,22,32,.90)" : "rgba(255,255,255,.92)";
+				ctx.beginPath(); ctx.roundRect(rm.cx-width/2,rm.cy-height/2,width,height,9/k); ctx.fill();
+				ctx.strokeStyle = `hsla(${rm.hue}, 55%, 52%, .35)`;
+				ctx.lineWidth = 1/k; ctx.stroke();
 				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
 				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
 				for (let i = 0; i < rm.lines.length; i++) {

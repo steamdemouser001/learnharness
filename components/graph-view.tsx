@@ -74,6 +74,8 @@ import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
+import { discoverTopics, neighborhood } from "./graph-topics.ts";
+import { clusterHue } from "./cluster-geometry.ts";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
@@ -1078,11 +1080,37 @@ export function GraphView({
 		nodeSources: snapshot.nodeSessions,
 		impLinks: snapshot.impLinks,
 	}), [organization, snapshot, folderSelection, listedFolders]);
-	const filtering = query.trim() !== "" || folderVisibleIds !== null;
-	// The id set that survives the current search AND folder filter —
-	// consumed by the visibility feed and the "no matches" hint.
-	const visibleIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, folderVisibleIds) : new Set<string>(),
+	const [byTopic, setByTopic] = useState(true);
+	const [expanded, setExpanded] = useState(false);
+	const [scope, setScope] = useState<{group: string} | {node: string} | null>(null);
+	const topics = useMemo(() => snapshot ? discoverTopics(snapshot) : [], [snapshot]);
+	const groups = byTopic ? topics : snapshot?.clusters;
+	const baseIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, folderVisibleIds) : new Set<string>(),
 		[snapshot, query, folderVisibleIds]);
+	const counts = useMemo(() => {
+		const props = new Set(snapshot?.propositions.filter(n => baseIds.has(n.id)).map(n => n.id));
+		return groups?.map(g => ({...g, count: g.members.filter(id => props.has(id)).length})).filter(g => g.count) ?? [];
+	}, [groups, baseIds, snapshot]);
+	const group = scope && "group" in scope ? groups?.find(g => g.id === scope.group) : undefined;
+	const center = scope && "node" in scope ? snapshot?.propositions.find(n => n.id === scope.node) : undefined;
+	const filtering = !!group || !!center || query.trim() !== "" || folderVisibleIds !== null;
+	const visibleIds = useMemo(() => {
+		if (!snapshot || (!center && !group)) return baseIds;
+		const ids = new Set((center ? neighborhood(snapshot, center.id) : group!.members).filter(id => baseIds.has(id)));
+		for (const chain of snapshot.impLinks) {
+			if (ids.has(chain.conclusion) && chain.premises.every(p => ids.has(p))) ids.add(chain.id);
+			else ids.delete(chain.id);
+		}
+		return ids;
+	}, [baseIds, snapshot, group, center]);
+	const visibleCount = useMemo(() => snapshot?.propositions.filter(n => visibleIds.has(n.id)).length ?? 0, [snapshot, visibleIds]);
+	const frameNext = useRef(false);
+	function focusScope(next: typeof scope) {
+		frameNext.current = true;
+		setScope(next);
+		setExpanded(false);
+		setSelected(null);
+	}
 
 	// Fetch the derived graph. Re-runs when a background pipeline run
 	// finishes (refreshTick) — its merges just landed in the ledger.
@@ -1249,6 +1277,8 @@ export function GraphView({
 			if (typeof id !== "string" || typeof title !== "string" || id === "" || title === "") return;
 			const snap = snapshotRef.current;
 			if (snap != null) renameSessionsPatch(snap, id, title);
+			const source = snapshotRef.current?.clusters.find(c => c.id === id);
+			if (source) source.label = title;
 			rendererRef.current?.setClusterLabels(new Map([[id, title]]));
 			setLabelTick((t) => t + 1);
 		};
@@ -1256,7 +1286,10 @@ export function GraphView({
 			const { id, title } = (event as CustomEvent<{ id?: string; title?: string }>).detail ?? {};
 			if (typeof id !== "string" || typeof title !== "string") return;
 			// Label-only channel: never rebuild geometry or rewrite fileSources.
+			const source = snapshotRef.current?.clusters.find(c => c.id === id);
+			if (source) source.label = title;
 			rendererRef.current?.setClusterLabels(new Map([[id, title]]));
+			setLabelTick(t => t + 1);
 		};
 		window.addEventListener("lh:chat-renamed", onRenamed);
 		window.addEventListener("lh:source-renamed", onSourceRenamed);
@@ -1452,7 +1485,7 @@ export function GraphView({
 			edges: snapshot.edges.map((e) => ({ from: e.from, to: e.to })),
 			logicalEdges: snapshot.logicalEdges.map((e) => ({ from: e.from, to: e.to })),
 			impLinks: snapshot.impLinks,
-			clusters: snapshot.clusters.map((c) => ({ id: c.id, label: c.label, members: c.members })),
+			clusters: [],
 			colors: {
 				node: tokenHex(NODE_COLOR_TOKEN),
 				edge: tokenHex("--muted-foreground"),
@@ -1464,6 +1497,9 @@ export function GraphView({
 			fontFamily: getComputedStyle(document.body).fontFamily,
 		});
 	}, [snapshot, isEmpty, resolvedMode, colors]);
+	useEffect(() => {
+		rendererRef.current?.setGroups((groups ?? []).map(g => ({ ...g })));
+	}, [groups, snapshot, isEmpty, resolvedMode, colors]);
 
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).
@@ -1476,9 +1512,13 @@ export function GraphView({
 	// hover, AND labels; edges drop when either endpoint is hidden.
 	useEffect(() => {
 		rendererRef.current?.setVisible(filtering ? visibleIds : null);
+		if (frameNext.current) {
+			frameNext.current = false;
+			rendererRef.current?.frameVisible();
+		}
 		// The open detail card cannot outlive its node's visibility.
 		setSelected((sel) => (sel && visibleIds.has(sel.node.id) ? sel : null));
-	}, [visibleIds, filtering, isEmpty]);
+	}, [visibleIds, filtering, isEmpty, scope]);
 
 	// Feed #4 — region tuning. `isEmpty` in the deps (same as Feed #2):
 	// the settings fetch resolves BEFORE the snapshot creates the renderer,
@@ -1591,6 +1631,34 @@ export function GraphView({
 
 
 
+			{snapshot && !isEmpty && (
+				<div className="lh-no-drag absolute left-3 top-16 z-[5] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border bg-card/95 text-xs shadow-sm backdrop-blur-md" onKeyDown={e => {
+					if (e.key === "Escape") setExpanded(false);
+				}}>
+					<div className="flex items-center gap-1 p-1">
+						<button type="button" aria-expanded={expanded} className="flex min-w-0 items-center gap-2 rounded-xl px-3 py-2 hover:bg-accent" onClick={() => setExpanded(!expanded)}>
+							<span className="max-w-32 truncate font-medium">{center?.name ?? group?.label ?? (byTopic ? "知识主题" : "学习来源")}</span>
+							<span className="tabular-nums text-muted-foreground">{visibleCount} 点</span>{expanded ? "⌃" : "⌄"}
+						</button>
+						{scope && <button type="button" className="rounded-xl px-2 py-2 hover:bg-accent" onClick={() => focusScope(null)}>全部</button>}
+						<button type="button" title="将可见知识点居中显示" className="rounded-xl px-2 py-2 hover:bg-accent" onClick={() => rendererRef.current?.frameVisible()}>居中</button>
+					</div>
+					{expanded && <div className="w-64 max-w-full border-t p-2">
+						<div className="flex rounded-lg bg-muted p-1">
+							{[true,false].map(mode => <button key={String(mode)} type="button" aria-pressed={byTopic === mode} className="flex-1 rounded-md py-1.5 aria-pressed:bg-card aria-pressed:shadow-sm" onClick={() => {setByTopic(mode);setScope(null);}}>{mode ? "按主题" : "按来源"}</button>)}
+						</div>
+						<p className="px-2 py-2 leading-5 text-muted-foreground">{byTopic ? "按推理关系和名称关键词分组，以核心知识点命名。" : "按知识点首次出现的会话或笔记分组。"}</p>
+						<div className="max-h-[36vh] overflow-y-auto">
+							{counts.map(g => <button type="button" key={g.id} title={g.label ?? undefined} aria-pressed={group?.id === g.id} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent aria-pressed:bg-accent" onClick={() => focusScope({group: g.id})}>
+								<span className="size-2.5 shrink-0 rounded-full" style={{backgroundColor:`hsl(${clusterHue(g.id)} 62% 52%)`}} />
+								<span className="flex-1 truncate text-left">{g.label ?? "未命名来源"}</span><span className="tabular-nums text-muted-foreground">{g.count}</span>
+							</button>)}
+							{!counts.length && <p className="p-2">当前范围暂无分组</p>}
+						</div>
+						<p className="border-t px-2 pt-2 text-muted-foreground">悬停追踪连线 · 点击知识点查看关联</p>
+					</div>}
+				</div>
+			)}
 			<PluginGraphActions folderFilterVisible={folderFilter !== null} />
 
 			{/* Legend + filters: search box and per-state toggle rows. */}
@@ -1678,6 +1746,7 @@ export function GraphView({
 					className="lh-no-drag absolute z-10 w-80 max-w-[calc(100%-1rem)] rounded-xl border bg-card p-4 text-left shadow-lg"
 				>
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
+					<button type="button" className="mt-3 w-full rounded-lg bg-accent px-3 py-2 text-sm hover:underline" onClick={() => focusScope({node: selected.node.id})}>聚焦此点与直接关联</button>
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
 							<div className="text-xs text-muted-foreground">Sessions</div>
