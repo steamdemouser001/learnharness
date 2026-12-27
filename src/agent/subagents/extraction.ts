@@ -153,7 +153,7 @@ const propositionProps = {
         kind: Type.String({ maxLength: 16, description: 'Choose one: 概念、定理、公式、推导、方法、例题、反例、易错点、应用.' }),
         recall: Type.Optional(Type.String({ maxLength: 160, description: 'Short self-test question without the answer, in the learner language.' })),
         explanation: Type.Optional(Type.String({ maxLength: 450, description: 'Only when the source contains it: concise intuition, derivation or worked step. No invented material, grades or learner assessments.' })),
-    }, { description: 'Include a compact study block for review. Reuse topic names. Keep examples subordinate to the principle.' })),
+    }, { description: 'For EVERY new proposition include study: a reusable Chinese topic (学科 / 章节), kind, a concise recall question and, when supported by this passage, an explanation with the key derivation or example. Preserve formulas, assumptions and exceptions. Explain a common mistake only if supported, never infer grades or invent material. Reuse the same topic spelling across batches. Reuse topic names. Keep examples subordinate to the principle.' })),
 	id: Type.String({ description: 'Local id: "p1", "p2", … — referenced by chains in this call.' }),
 	name: Type.String({
 		description:
@@ -500,6 +500,7 @@ export function sourceDigest(graph: DerivedGraph, sourceId: string): string {
  *  anchor boundary: every submitted proposition's messageId must name
  *  one of them (validateSessionAnchors at the submit seam). */
 function runExtractor(
+	requireStudy: boolean,
 	engine: PiEngine | undefined,
 	sourceId: string,
 	prompt: string,
@@ -521,7 +522,9 @@ function runExtractor(
 		toolDescription: "Submit the session findings.",
 		parameters: sessionFindingsSchema,
 		fill: fillFindings,
-		validate: (value) => validateSessionAnchors(value, batchIds) ?? validateFindingsChains(value, existingIds),
+		validate: (value) => requireStudy && value.propositions.some(p=>!p.study?.topic.trim() || !p.study.kind.trim() || !p.study.recall?.trim())
+            ? "Each proposition needs study.topic, study.kind, study.recall and a source-grounded explanation when available. Resubmit all findings."
+            : validateSessionAnchors(value, batchIds) ?? validateFindingsChains(value, existingIds),
 		systemPrompt: EXTRACTOR_INSTRUCTIONS,
 		prompt,
 		engine,
@@ -906,6 +909,7 @@ export interface ExtractionModels {
 }
 
 export interface ExtractionPipelineDeps extends GraphWriteDeps, ExtractionModels {
+	requireStudy?:boolean;
 	/** The chunk budget — the transcript-token share of the extractor's
 	 *  context; batches fill to it (the trigger fires on the same number,
 	 *  read fresh per turn by the composition root). OPTIONAL with the
@@ -1172,6 +1176,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 		const t0 = performance.now();
 
 		const findings = await runExtractor(
+			deps.requireStudy === true,
 			stageEngine("extractor", deps.extractor, dispatch),
 			sourceId,
 			prompt,

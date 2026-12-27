@@ -18,6 +18,8 @@ import { resolveSettings, type EffectiveSettings } from "../core/settings-resolu
 import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
 /** The wired adapters. Satisfies core/graph.ts's GraphWriteDeps structurally. */
+import { recoverSwap } from "../store/rebuild.ts";
+recoverSwap();
 export const stores = {
 	chatHistory,
 	readStudyNotes, saveStudyNote,

@@ -195,9 +195,11 @@ const jobRunner = createJobRunner({
 /** The app's ONE extraction pipeline instance — both front doors share it:
  *  quiz-triggered session runs (turn-service) and notes imports
  *  (/api/graph/import) hit the same single-flight registry. */
-export const extraction = createExtractionPipeline({
+export const pipelineFor = (target: Pick<typeof stores, "graphStore" | "coverage">, allowed = () => true) => createExtractionPipeline({
 	...stores,
-	canRunChatExtraction: (chatId) => !chatDeletionReserved(chatId),
+	...target,
+	requireStudy: target !== stores,
+	canRunChatExtraction: (chatId) => allowed() && !chatDeletionReserved(chatId),
 	getChunkTokens: () => effectiveSettings().graph.extractionChunkTokens,
 	stageProvider: (role) => resolveStageProvider(role),
 	prepareStages: () => {
@@ -228,6 +230,8 @@ export const extraction = createExtractionPipeline({
 		providerKeyPresent(provider) ? null : providerKeyMissingEnvelope(provider, [tier]),
 });
 
+
+export const extraction = pipelineFor(stores);
 
 // Wake-pipeline wiring (contracts.ts "THE ASYNC PROTOCOL" §4): the pipeline
 // delivers its steers through THIS composition root (one event: the steer

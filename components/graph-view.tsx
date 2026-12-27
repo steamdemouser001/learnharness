@@ -1710,7 +1710,7 @@ export function GraphView({
 				    Import Notes always — the empty graph's entry point; search +
 				    settings only when nodes exist, fading in on their mount. */}
 				{folderFilter}
-                {snapshot && <button className="lh-no-drag h-9 shrink-0 rounded-xl border bg-card/90 px-3 text-xs hover:bg-accent" onClick={() => setReader("")}>知识速查</button>}
+                {snapshot && <button className="lh-no-drag h-9 shrink-0 rounded-xl border bg-card/90 px-3 text-xs hover:bg-accent" onClick={() => setReader("")} title="查阅、复习与重建知识库">知识速查</button>}
                 <GraphChromeRow
 					isEmpty={isEmpty}
 					query={query}

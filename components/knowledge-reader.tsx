@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useEffect, useRef, useState } from 'react';
+import { RebuildPanel } from './graph-rebuild';
 import Link from 'next/link';
 import { propositionSessionHref, type ReviewAttempt, type GraphSnapshot } from '@/src/core';
 import { ToolContentResponse } from '@/components/ai-elements/message';
@@ -13,6 +14,7 @@ const button = 'rounded-lg border px-3 py-2 text-sm hover:bg-accent disabled:opa
 export function KnowledgeReader({ graph, initialId, close, plan }: {
   graph: GraphSnapshot; initialId: string; close: () => void; plan?: (name: string) => void;
 }) {
+  const [manage, setManage] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
   const [notes, setNotes] = useState<Record<string, string> | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -91,10 +93,11 @@ export function KnowledgeReader({ graph, initialId, close, plan }: {
     <div className="flex h-full flex-col text-sm">
       <header className="flex items-center gap-4 border-b px-5 py-3">
         <strong>知识速查</strong><span className="mr-auto text-xs text-muted-foreground">{matches.length} 个知识点 · 来自自动提取</span>
-        <button className={button} disabled={editing} onClick={toggleReview}>{review ? '返回知识点' : '错题与复习'}</button>
+        <button className={button} disabled={editing} onClick={()=>setManage(!manage)}>{manage?'返回速查':'重建知识库'}</button>
+        <button className={button} disabled={editing || manage} onClick={toggleReview}>{review ? '返回知识点' : '错题与复习'}</button>
         <button className={button} onClick={() => { if (leave()) close(); }}>关闭</button>
       </header>
-      {review ? <div className="overflow-y-auto px-6 py-4">
+      {manage ? <RebuildPanel/> : review ? <div className="overflow-y-auto px-6 py-4">
         <p className="mb-4 text-muted-foreground">优先复习答错、跳过求解或需要提示的题目。答对后间隔 2 至 30 天再回顾，最多显示 100 条。</p>
         {review.length === 0 && <p>暂时没有到期题目。完成测验或练习后会自动更新。</p>}
         {review.map(item => <section className="space-y-3 border-t py-4" key={`${item.chatId}:${item.messageId}:${item.question}`}>
