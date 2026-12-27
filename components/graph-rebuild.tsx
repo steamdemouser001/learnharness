@@ -40,7 +40,7 @@ export function RebuildPanel() {
       <div className="rounded-xl bg-muted/50 p-4">
         <p>已覆盖 {s.done} / {s.total} 个会话 · 新库 {s.count} 个知识点</p>
         <progress className="my-2 w-full" max={s.total||1} value={s.done}/>
-        <p>剩余原文约 {s.tokens.toLocaleString()} tokens · {s.batches} 批</p>
+        <p>剩余教学原文约 {s.tokens.toLocaleString()} tokens · {s.batches} 批（断流自动重试一次）</p>
         <p>{s.estimate?`按历史批均费用粗估 $${s.estimate.toFixed(2)}，实际用量可能不同。`:'暂无可靠计价，调用模型可能产生费用。'}</p>
       </div>
       <p role="status">{s.stale?'原始数据已变化，不能沿用旧进度。':s.message || '可关闭此面板，请保持应用运行，期间不要修改会话或图谱。'}</p>

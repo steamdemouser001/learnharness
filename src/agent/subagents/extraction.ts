@@ -910,6 +910,8 @@ export interface ExtractionModels {
 
 export interface ExtractionPipelineDeps extends GraphWriteDeps, ExtractionModels {
 	requireStudy?:boolean;
+	/** Full rebuild snapshot verification is expensive. Never call this in the per-event guard. */
+	verifyBatch?: () => void;
 	/** The chunk budget — the transcript-token share of the extractor's
 	 *  context; batches fill to it (the trigger fires on the same number,
 	 *  read fresh per turn by the composition root). OPTIONAL with the
@@ -1376,6 +1378,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 					// finishExtractionRun emits before the next batch; Stop in
 					// that gap must not even mint another batch job.
 					assertDispatch();
+					deps.verifyBatch?.();
 					settled.push({
 						status: "fulfilled",
 						value: await runJob({ id: chatId, kind: "chat", part }, async (jobKey) => {
@@ -1391,12 +1394,14 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 							// Audit through merge is one process-wide critical section.
 							return withAuditLock(jobKey, "chat", undefined, async () => {
 								if (canUseRecord) requireChat();
+								deps.verifyBatch?.();
 								setPhase(jobKey, "auditing", "chat", undefined, part);
 								const auditResult = await audit(jobKey, chatId, findings, dispatch);
 								if (canUseRecord) requireChat();
 								setPhase(jobKey, "merging", "chat", undefined, part);
 								// Never merge for a deleted chat or a revoked plugin binding.
 								requireChat();
+								deps.verifyBatch?.();
 								// Checkpoint the snapshotted messages. A later mutation changes
 								// the fingerprint and honestly makes the prose uncovered again.
 								const foldedAt = new Date().toISOString();

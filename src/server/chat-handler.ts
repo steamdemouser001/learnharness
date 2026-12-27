@@ -195,12 +195,13 @@ const jobRunner = createJobRunner({
 /** The app's ONE extraction pipeline instance — both front doors share it:
  *  quiz-triggered session runs (turn-service) and notes imports
  *  (/api/graph/import) hit the same single-flight registry. */
-export const pipelineFor = (target: Pick<typeof stores, "graphStore" | "coverage">, allowed = () => true) => createExtractionPipeline({
+export const pipelineFor = (target: Pick<typeof stores, "graphStore" | "coverage">, allowed = () => true, verifyBatch?: () => void) => createExtractionPipeline({
+	verifyBatch,
 	...stores,
 	...target,
 	requireStudy: target !== stores,
 	canRunChatExtraction: (chatId) => allowed() && !chatDeletionReserved(chatId),
-	getChunkTokens: () => effectiveSettings().graph.extractionChunkTokens,
+	getChunkTokens: () => Math.min(target === stores ? Infinity : 1400, effectiveSettings().graph.extractionChunkTokens),
 	stageProvider: (role) => resolveStageProvider(role),
 	prepareStages: () => {
 		const providers = [resolveStageProvider("extractor"), resolveStageProvider("auditor")];

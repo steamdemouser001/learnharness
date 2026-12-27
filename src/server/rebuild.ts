@@ -1,3 +1,4 @@
+import { extractionError } from '../agent/subagents/extraction.ts';
 import { stores, effectiveSettings } from './stores.ts';
 import { pipelineFor } from './chat-handler.ts';
 import { graphCosts } from './graph.ts';
@@ -39,11 +40,26 @@ async function run(state:Input,d:disk.Draft) {
   try {
     disk.checkpoint(d);
     const target = disk.adapters(d);
-    const pipe = pipelineFor(target,()=>!task.stop && input().key===state.key);
+    // The stream checks allowed() multiple times per delta. Only read disk at stage boundaries.
+    const pipe = pipelineFor(target,()=>!task.stop,()=>{
+      if (input().key!==state.key) throw new DOMException('changed','AbortError');
+    });
     for (const chat of state.chats) {
       if (task.stop || input().key!==state.key) throw Error('changed');
       if (!coverageOf(chat.messages,d.image.coverage,chat.id).uncoveredCount) continue;
-      await pipe.runExtraction(chat.id);
+      // A transient connection failure may leave gaps. Replay only those batches,
+      // and only once. Never replay a stopped job or a provider refusal.
+      for (let attempt=0;attempt<2;attempt++) {
+        try {await pipe.runExtraction(chat.id);} catch (error) {
+          if (attempt || task.stop || !(error instanceof Error && /terminated|fetch failed|ECONNRESET|socket|timed out/i.test(error.message))) throw error;
+        }
+        if (!coverageOf(chat.messages,d.image.coverage,chat.id).uncoveredCount || task.stop) break;
+        const reason=extractionError(chat.id)??'';
+        if (attempt || !/terminated|fetch failed|ECONNRESET|socket|timed out/i.test(reason)) break;
+        task.message='连接中断，正在重试未覆盖的部分。';
+        await new Promise(resolve=>setTimeout(resolve,2000));
+      }
+      if (input().key!==state.key) throw Error('changed');
       if (coverageOf(chat.messages,d.image.coverage,chat.id).uncoveredCount) throw Error('partial');
     }
     validate(input(),d);
@@ -60,7 +76,7 @@ export function rebuildStatus() {
   const active=d?.key===state.key?d:undefined;
   const rows=state.chats.map(c=>coverageOf(c.messages,active?.image.coverage??[],c.id));
   const tokens=rows.reduce((s,r)=>s+r.uncoveredTokens,0);
-  const batches=rows.reduce((s,r)=>s+batchRuns(r.slots,r.uncovered,effectiveSettings().graph.extractionChunkTokens).length,0);
+  const batches=rows.reduce((s,r)=>s+batchRuns(r.slots,r.uncovered,Math.min(1400,effectiveSettings().graph.extractionChunkTokens)).length,0);
   const costs=graphCosts();
   const estimate=costs.totalDollars && !costs.unpricedRuns && costs.stages.extraction.runs ? costs.totalDollars*batches/costs.stages.extraction.runs:null;
   let ready=false;

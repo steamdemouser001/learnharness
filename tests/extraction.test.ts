@@ -622,6 +622,26 @@ describe("the extraction pipeline (extractor → auditor → merger)", () => {
 
 
 
+	it("checks the full rebuild snapshot only at batch boundaries and rejects a stale merge", async () => {
+		for (const stale of [false, true]) {
+			const { chatId } = fixtureChat();
+			const ledgers = memoryLedgers();
+			let checks = 0;
+			const pipeline = createExtractionPipeline({
+				chatStore, ...ledgers,
+				extractor: submitModel("submit_findings", FINDINGS),
+				auditor: submitModel("submit_review", { links: [] }),
+				verifyBatch() {
+					if (++checks === 3 && stale) throw new DOMException("changed", "AbortError");
+				},
+			});
+			await pipeline.runExtraction(chatId);
+			assert.equal(checks, 3);
+			assert.equal(ledgers.graphStore.readNodes().length, stale ? 0 : 2);
+			assert.equal(ledgers.coverage.read().length > 0, !stale);
+		}
+	});
+
 	it("engineFor fills the stages (model slots wave): the chain replaces config pins", async () => {
 		const { chatId } = fixtureChat();
 		const ledgers = memoryLedgers();
