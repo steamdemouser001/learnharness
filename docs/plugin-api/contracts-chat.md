@@ -6,6 +6,7 @@
 
 - [CallUsage](#callusage) — supporting declaration
 - [ChatKind](#chatkind)
+- [ChatLineage](#chatlineage) — supporting declaration
 - [ChatListItem](#chatlistitem)
 - [ChatRecord](#chatrecord)
 - [ChatSettings](#chatsettings) — supporting declaration
@@ -109,6 +110,72 @@ export type ChatKind = "teach" | "practice" | PluginSessionKindId;
 
 **Related types:** [PluginSessionKindId](contracts-chat.md#pluginsessionkindid).
 
+## ChatLineage
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+One persisted native session under data/chats/<id>.json. Messages retain
+native agent history; transcript rendering groups them into a separate view.
+Usage, images, plan state and side conversations are session-owned records.
+
+```ts
+export interface ChatLineage {
+    archived?: boolean;
+    ancestors?: string[];
+    family?: string;
+    forkPoint?: string;
+    revisions?: {
+        id: string;
+        at: string;
+        count: number;
+    }[];
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [archived](#chatlineage-archived)
+- [ancestors](#chatlineage-ancestors)
+- [family](#chatlineage-family)
+- [forkPoint](#chatlineage-forkpoint)
+- [revisions](#chatlineage-revisions)
+
+### ChatLineage archived
+
+```ts
+archived?: boolean;
+```
+
+### ChatLineage ancestors
+
+Nearest ancestor first; missing ancestors are skipped, never dereferenced for content.
+
+```ts
+ancestors?: string[];
+```
+
+### ChatLineage family
+
+```ts
+family?: string;
+```
+
+### ChatLineage forkPoint
+
+```ts
+forkPoint?: string;
+```
+
+### ChatLineage revisions
+
+```ts
+revisions?: {
+    id: string;
+    at: string;
+    count: number;
+}[];
+```
+
 ## ChatListItem
 
 Public SDK type, exported as `ChatListItem`. Import with `import type`; the SDK has no runtime exports.
@@ -150,12 +217,8 @@ compacting: boolean;
 
 Public SDK type, exported as `ChatRecord`. Import with `import type`; the SDK has no runtime exports.
 
-One persisted native session under data/chats/<id>.json. Messages retain
-native agent history; transcript rendering groups them into a separate view.
-Usage, images, plan state and side conversations are session-owned records.
-
 ```ts
-export interface ChatRecord {
+export interface ChatRecord extends ChatLineage {
     id: string;
     title: string;
     createdAt: string;
@@ -172,7 +235,7 @@ export interface ChatRecord {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatLineage](contracts-chat.md#chatlineage), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -361,7 +424,7 @@ Live turn/compaction state is added separately in ChatListItem, not
 inferred from the saved record.
 
 ```ts
-export interface ChatSummary {
+export interface ChatSummary extends ChatLineage {
     id: string;
     title: string;
     createdAt: string;
@@ -376,7 +439,7 @@ export interface ChatSummary {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatLineage](contracts-chat.md#chatlineage), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 

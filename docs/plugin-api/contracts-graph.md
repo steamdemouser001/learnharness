@@ -15,6 +15,7 @@
 - [Position](#position)
 - [ProvenancePoint](#provenancepoint) — supporting declaration
 - [SessionCheckpoint](#sessioncheckpoint)
+- [StudyBlock](#studyblock) — supporting declaration
 
 ## Cluster
 
@@ -604,21 +605,35 @@ y: number;
 
 Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
 
-Source location for a proposition or reasoning-chain assertion. A message
-ID anchors to a native transcript passage; chat-level and imported-file
-provenance can omit that anchor by using an empty messageId.
-
 ```ts
 export interface ProvenancePoint {
+    study?: StudyBlock;
+    evidence?: string[];
     chatId: string;
     messageId: string;
 }
 ```
 
+**Related types:** [StudyBlock](contracts-graph.md#studyblock).
+
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
+- [study](#provenancepoint-study)
+- [evidence](#provenancepoint-evidence)
 - [chatId](#provenancepoint-chatid)
 - [messageId](#provenancepoint-messageid)
+
+### ProvenancePoint study
+
+```ts
+study?: StudyBlock;
+```
+
+### ProvenancePoint evidence
+
+```ts
+evidence?: string[];
+```
 
 ### ProvenancePoint chatId
 
@@ -667,4 +682,52 @@ The chat record's `updatedAt` at the time of the fold.
 
 ```ts
 foldedAt: string;
+```
+
+## StudyBlock
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+Source location for a proposition or reasoning-chain assertion. A message
+ID anchors to a native transcript passage; chat-level and imported-file
+provenance can omit that anchor by using an empty messageId.
+
+```ts
+export interface StudyBlock {
+    topic: string;
+    kind: string;
+    recall?: string;
+    explanation?: string;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [topic](#studyblock-topic)
+- [kind](#studyblock-kind)
+- [recall](#studyblock-recall)
+- [explanation](#studyblock-explanation)
+
+### StudyBlock topic
+
+```ts
+topic: string;
+```
+
+### StudyBlock kind
+
+```ts
+kind: string;
+```
+
+### StudyBlock recall
+
+```ts
+recall?: string;
+```
+
+### StudyBlock explanation
+
+```ts
+explanation?: string;
 ```
