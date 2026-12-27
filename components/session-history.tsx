@@ -5,9 +5,11 @@ import { clearOpeningPrompt } from './opening-prompt';
 
 const draftKey = (id: string) => `lh:history-draft:${id}`;
 export function takeHistoryDraft(id: string) {
-  const draft = sessionStorage.getItem(draftKey(id));
-  sessionStorage.removeItem(draftKey(id));
-  return draft;
+  try {
+    const draft = globalThis.sessionStorage?.getItem(draftKey(id));
+    if (draft) globalThis.sessionStorage.removeItem(draftKey(id));
+    return draft;
+  } catch { return null; }
 }
 
 async function change(id: string, action: 'branch' | 'archiveTree' | 'archive' | 'unarchive' | 'restore' | 'rewind',

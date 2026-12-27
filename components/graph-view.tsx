@@ -1142,7 +1142,15 @@ export function GraphView({
 				return res.json() as Promise<GraphSnapshot>;
 			})
 			.then((data) => {
-				if (!cancelled) { setSnapshot(data); setLoadFailed(false); }
+				if (cancelled) return;
+                // Older snapshots predate the proposition-only projection. Never
+                // treat a derived implication junction as a study card.
+                const junctions = new Set(data.impLinks?.map(link => link.id));
+                const propositions = data.propositions ?? data.nodes.filter(n => !junctions.has(n.id))
+                    .map(n => ({ ...n, aliases: n.aliases ?? [], provenance: n.provenance ?? [] }));
+                setSnapshot({ ...data, propositions, logicalEdges: data.logicalEdges ?? [], impLinks: data.impLinks ?? [],
+                    chains: data.chains ?? [], nodeSessions: data.nodeSessions ?? {}, fileSources: data.fileSources ?? {} });
+                setLoadFailed(false);
 			})
 			.catch((err) => {
 				console.error("[graph] fetch failed:", err);
