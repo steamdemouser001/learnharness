@@ -13,6 +13,19 @@ import { extractionStatuses } from "../agent/subagents/extraction.ts";
 import { stores } from "./stores.ts";
 import { callCost } from "./pricing.ts";
 
+import { reviewQueue } from '../core/study-review.ts';
+export function dueReview() { return reviewQueue(stores.chatStore).slice(0, 100); }
+
+export function liveStudyNotes() {
+    const live = new Set(stores.graphStore.readNodes().map(n => n.id));
+    return Object.fromEntries([...stores.readStudyNotes()].filter(([id]) => live.has(id)));
+}
+
+export function updateStudyNote(id: string, previous: string, note: string) {
+    if (!stores.graphStore.readNodes().some(n => n.id === id)) return 404;
+    return stores.saveStudyNote(id, previous, note) ? 204 : 409;
+}
+
 /**
  * Server-side graph entry for the home view (GET /api/graph). A PURE READ:
  * the extraction pipeline (the sole graph writer) is triggered by quiz

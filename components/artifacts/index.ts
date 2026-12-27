@@ -54,6 +54,7 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// discipline (their results are pre-formatted strings too).
 	list_sessions: ToolCallCard,
 	list_propositions: ToolCallCard,
+	read_knowledge: ToolCallCard,
 };
 
 function isDispatchArtifact(Builtin: ComponentType<ArtifactPartProps>) {

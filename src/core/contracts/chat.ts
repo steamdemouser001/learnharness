@@ -37,7 +37,16 @@ export interface ChatSessionKindBinding {
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
  * Usage, images, plan state and side conversations are session-owned records. */
-export interface ChatRecord {
+export interface ChatLineage {
+    archived?: boolean;
+    /** Nearest ancestor first; missing ancestors are skipped, never dereferenced for content. */
+    ancestors?: string[];
+    family?: string;
+    forkPoint?: string;
+    revisions?: { id: string; at: string; count: number }[];
+}
+
+export interface ChatRecord extends ChatLineage {
 	id: string;
 	title: string;
 	createdAt: string;
@@ -318,7 +327,7 @@ export interface PlanBlockData {
  * Phase and pending-input flags derive from native transcript events.
  * Live turn/compaction state is added separately in ChatListItem, not
  * inferred from the saved record. */
-export interface ChatSummary {
+export interface ChatSummary extends ChatLineage {
 	id: string;
 	title: string;
 	createdAt: string;

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { SessionHistoryMenu } from "./session-history";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
@@ -370,7 +371,7 @@ export function SessionRow({
 		>
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
-				<span className={cn("block truncate", sidebarNameFont(compact))}>{chat.title}</span>
+				<span className={cn("block truncate", sidebarNameFont(compact))}>{chat.ancestors?.length ? "⑂ " : ""}{chat.title}</span>
 				{!compact && <span className="block text-xs text-muted-foreground">{sessionMeta(chat, kind)}</span>}
 			</span>
 			{/* The dumbbell rides the FAR RIGHT (owner round 6, 2026-10-05) —
@@ -452,6 +453,7 @@ export type SessionKindFilter = SessionFilter;
 const KIND_FILTER_KEY = "lh:session-kind-filter";
 
 function SessionsSidebar() {
+    const [archived, setArchived] = useState(false);
 	const { appearance: { compactSessionList } } = useAppearance();
 	const interactions = useInteractionLayers();
 	const { open, toggle } = useSidebar();
@@ -512,9 +514,9 @@ function SessionsSidebar() {
 	}, [searching, query, openFolders, setFolderOpen]);
 	const tree = useMemo(() => {
 		if (!chats) return null;
-		const include = kindFilter === "all" ? undefined : (c: ChatListItem) => matchesSessionFilter(c.kind, kindFilter);
+		const include = (c: ChatListItem) => Boolean(c.archived) === archived && (kindFilter === 'all' || matchesSessionFilter(c.kind, kindFilter));
 		return buildSessionTree(chats, organization, { query, include });
-	}, [chats, kindFilter, organization, query]);
+	}, [chats, kindFilter, organization, query, archived]);
 	const rows = useMemo(() => tree && flattenSessionTree(tree, isFolderOpen), [tree, isFolderOpen]);
 	// The keyboard walk follows the visible session rows in tree order.
 	const shown = useMemo(() => rows?.flatMap((r) => r.type === "session" ? [r.session] : []) ?? null, [rows]);
@@ -798,10 +800,11 @@ function SessionsSidebar() {
 	const renderTree = (nodes: SessionTreeNode<ChatListItem>[], depth: number): React.ReactNode => nodes.map((node, index) => {
 		if (node.type === "session") {
 			const c = node.session;
+            const level = c.ancestors?.filter(id => chats?.some(peer => peer.id === id && !!peer.archived === archived)).length ?? 0;
 			const placedIn = organization ? placementOf(organization, c.id)?.folderId ?? null : null;
 			return (
 				<SourceDragRow key={c.id} kind="source" id={c.id} name={c.title} enabled={Boolean(organization) && renamingId !== c.id}
-					className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft }} {...folderDrop.dropProps(placedIn)}>
+					className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft + Math.min(level, 4) * 12 }} {...folderDrop.dropProps(placedIn)}>
 					{renamingId === c.id ? (
 						<RenameRow
 							chat={c}
@@ -1059,7 +1062,10 @@ function SessionsSidebar() {
 				</div>
 				</div>
 
-				{folderFailure && (
+				{(archived || chats?.some(c => c.archived)) && <button className="mx-3 mb-2 rounded-lg px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted" onClick={() => setArchived(!archived)}>
+                    {archived ? "← 返回当前会话" : `已归档 · ${chats?.filter(c => c.archived).length}`}
+                </button>}
+                {folderFailure && (
 					<div role="alert" data-testid="sidebar-folder-error" className="mx-3 mt-2 flex items-start gap-2 text-xs text-error">
 						<span className="min-w-0 flex-1">{folderFailure}</span>
 						<button type="button" onClick={clearFolderFailure} className="shrink-0 text-muted-foreground hover:text-foreground">Dismiss</button>
@@ -1149,7 +1155,8 @@ function SessionsSidebar() {
 						>
 							Rename
 						</button>
-						{/* Export as Markdown (owner, release polish 2026-10-06): the
+						{chats?.filter(c => c.id === ctxChatId).map(c => <SessionHistoryMenu key={c.id} chat={c} hasChildren={chats.some(row => row.ancestors?.includes(c.id))} close={() => setCtxChatId(null)} />)}
+                        {/* Export as Markdown (owner, release polish 2026-10-06): the
 					    session-markdown engine's user-facing debut — same-origin
 						    anchor download; the route's Content-Disposition names the
 						    file. Sits with the management actions, above Delete (the
@@ -1239,9 +1246,14 @@ function SessionsSidebar() {
 				    by the component itself, lives here for state locality. */}
 				<DeleteSessionDialog
 					chat={deleting}
+                    branches={deleting ? chats?.filter(c => c.ancestors?.includes(deleting.id)).map(c => c.id) : []}
 					record={recordOfKind(catalog, deleting?.kind, deleting?.hasRecord)}
 					onClose={() => setDeleting(null)}
-					onDeleted={onDeleted}
+					onDeleted={(id, mode, graphRevision, children) => {
+                        if (!children?.length) return onDeleted(id, mode, graphRevision);
+                        setDeleting(null);
+                        onFolderDeleted({ deletedChatIds: [id, ...children], graphRevision });
+                    }}
 				/>
 				<DeleteFolderDialog
 					folder={deletingFolder}

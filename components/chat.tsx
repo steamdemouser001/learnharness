@@ -44,6 +44,7 @@ import { ChatSessionComposer } from "@/components/composer";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { dockStateKey } from "@/components/dock-state-key";
+import { MessageHistory, takeHistoryDraft } from "./session-history";
 import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, updateOpeningPromptAfterImageRemoval, OPENING_IMAGES_LOST, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
 import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
@@ -823,7 +824,11 @@ export function Chat({
 		textRef.current = v; composerEditRevision.current++;
 		refreshComposer();
 	}, [refreshComposer]);
-	const recordComposerText = useCallback((v: string) => {
+	useEffect(() => {
+        const draft = takeHistoryDraft(chatId);
+        if (draft) applyText(draft);
+    }, [chatId, applyText]);
+    const recordComposerText = useCallback((v: string) => {
 		textRef.current = v; composerEditRevision.current++;
 	}, []);
 	// Saved slot completeness is live, but the session's selected route
@@ -2214,7 +2219,11 @@ export function Chat({
 		const learnerImages = m.parts.filter(part => part.type === "image");
 		const learner = single("learner", <div data-testid="user-message" data-learner-passage="" data-transcript-row="" data-older-transcript-row={older}
 			className={cn(transcriptLearnerSurfaceClass, "w-full py-1 pl-[14px] pr-4 font-ui text-xs")}>
-			<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+			<div className="flex font-medium uppercase tracking-wide text-muted-foreground">You
+                {(kind === "teach" || kind === "practice") && !busy && !compacting && index !== undefined &&
+                    <MessageHistory id={chatId} messageId={m.id} text={learnerText} hasImages={!!learnerImages.length}
+                        tail={nativeMessages.at(-1)?.id ?? null} getDraft={() => textRef.current} />}
+            </div>
 			<div className="lh-prose whitespace-pre-wrap text-foreground" data-transcript-entry-text="">
 				<PathText text={learnerText} />
 			</div>

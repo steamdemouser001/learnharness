@@ -36,6 +36,7 @@
  * sync fs, no framework.
  */
 
+import { readStudyNotes } from "./study-notes.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { LEDGER_FILES, POSITIONS_FILE, SOURCES_FILE } from "../../config.ts";
@@ -109,6 +110,7 @@ const isCheckpoint = (v: unknown): v is SessionCheckpoint =>
 // ─── the port implementation ────────────────────────────────────────────────
 
 export const graphStore: GraphStore = {
+	readStudyNotes,
 	appendNode(node: GraphNode): void {
 		appendLine(LEDGER_FILES.nodes, node);
 	},

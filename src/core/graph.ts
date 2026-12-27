@@ -117,6 +117,7 @@ function chainKey(premises: ReadonlyArray<string>, conclusion: string): string {
  *  exactly this merge happened). The notes path passes neither and keeps
  *  the whole-file checkpoint. */
 export interface MergeSource {
+	passageIds?: string[];
 	foldedAt: string;
 	/** The batch being merged (chat path): one entry per message in the
 	 *  extracted batch — undefined (notes path / coverage-less callers) →
@@ -189,6 +190,11 @@ export function mergeFindings(
 		// line (each re-encounter anchors to ITS passage); absent (notes,
 		// legacy/core callers) → "", chat-level as before.
 		const points = pointOf(chatId, p.messageId);
+        if (p.study && typeof p.study.topic === 'string' && typeof p.study.kind === 'string') {
+            points[0]!.study = { topic: p.study.topic.slice(0, 60), kind: p.study.kind.slice(0, 16),
+                recall: typeof p.study.recall === 'string' ? p.study.recall.slice(0, 160) : undefined,
+                explanation: typeof p.study.explanation === 'string' ? p.study.explanation.slice(0, 450) : undefined };
+        }
 		const linkTo = linkOf.get(p.id);
 		let graphNodeId: string;
 		if (linkTo !== undefined && existingIds.has(linkTo)) {
@@ -228,7 +234,7 @@ export function mergeFindings(
 	//    source, so ITS chains may span stretches and digests). Endpoints
 	//    resolve through the job-local map OR pass through verbatim when
 	//    they name an existing node (digest references, ids verbatim);
-	//    chains carry the run's chat-level provenance point and
+	//    session chains carry their local passage anchors and
 	//    dedupe by (premises, conclusion) already asserted by THIS chat —
 	//    an assertion by another chat stays untouched (provenance unions
 	//    at read time; a known argument re-stated appends under the SAME
@@ -260,7 +266,9 @@ export function mergeFindings(
 		const key = chainKey(premises, conclusion);
 		if (assertedByChat.has(key)) return; // this chat already asserted this argument
 		const id = idOfKey.get(key) ?? newGraphChainId();
-		ledgers.appendChain({ id, premises, conclusion, createdAt: now, provenance: pointOf(chatId) });
+		const anchors = [...chain.premises, chain.conclusion].flatMap(key => findings.propositions.find(p => p.id === key)?.messageId ?? []);
+        const evidence = source.passageIds?.length ? [...new Set(anchors.length ? anchors : source.passageIds)] : undefined;
+        ledgers.appendChain({ id, premises, conclusion, createdAt: now, provenance: evidence ? [{ chatId, messageId: evidence[0]!, evidence }] : pointOf(chatId) });
 		idOfKey.set(key, id);
 		assertedByChat.add(key);
 		stats.chains!++;

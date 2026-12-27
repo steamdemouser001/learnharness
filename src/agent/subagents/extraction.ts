@@ -29,6 +29,7 @@ import { getGraph, mergeFindings, type DerivedGraph, type EmissionStats, type Gr
 import type { GraphStore } from "../../core/ports.ts";
 import { emit } from "../../core/events.ts";
 import { settleGraphLayout } from "../../core/layout-settle.ts";
+import { propagateFamily } from "../../core/history-graph.ts";
 import { batchRuns, coverageOf, messageViewLines } from "../../core/coverage.ts";
 import { failedOutputCallIds, type LhMessage } from "../../core/native-messages.ts";
 import { prepareAuditorReview } from "../tools/graph.ts";
@@ -147,6 +148,12 @@ function proseView(
 // ─── the extractor ──────────────────────────────────────────────────────────
 
 const propositionProps = {
+    study: Type.Optional(Type.Object({
+        topic: Type.String({ maxLength: 60, description: 'Reusable course topic in the source language. Group examples, methods and definitions under the same textbook heading.' }),
+        kind: Type.String({ maxLength: 16, description: 'Choose one: 概念、定理、公式、推导、方法、例题、反例、易错点、应用.' }),
+        recall: Type.Optional(Type.String({ maxLength: 160, description: 'Short self-test question without the answer, in the learner language.' })),
+        explanation: Type.Optional(Type.String({ maxLength: 450, description: 'Only when the source contains it: concise intuition, derivation or worked step. No invented material, grades or learner assessments.' })),
+    }, { description: 'Include a compact study block for review. Reuse topic names. Keep examples subordinate to the principle.' })),
 	id: Type.String({ description: 'Local id: "p1", "p2", … — referenced by chains in this call.' }),
 	name: Type.String({
 		description:
@@ -1390,11 +1397,14 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 								const foldedAt = new Date().toISOString();
 								const batchStats = mergeFindings(chatId, findings, auditResult, { chatStore, graphStore, coverage }, {
 									foldedAt,
-									coverage: batch
+									passageIds: [...batchIds],
+                                    coverage: batch
 										.filter((slot) => slot.tokens > 0)
 										.map((slot) => ({ chatId, fp: slot.fp, tokens: slot.tokens, foldedAt })),
 								});
-								settleGraphLayout(graphStore);
+								const mergedChat = chatStore.getChat(chatId);
+                                if (mergedChat?.family) propagateFamily({ chatStore, graphStore, coverage }, mergedChat);
+                                settleGraphLayout(graphStore);
 								console.info(
 									`[extraction ${jobKey}] merged: ${batchStats.nodes} nodes, ${batchStats.chains ?? 0} chains`,
 								);
@@ -1453,8 +1463,9 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 			let record = chatStore.getChat(chatId);
 			if (!record) return { status: "not_found" };
 			if (canUseRecord?.(record) === false) return { status: "cancelled" };
-			clearExtractionError(chatId);
-			let covered = coverageOf(record.messages, coverage.read(), chatId);
+			if (record.family && chatStore.listChats().some(c => c.family === record?.family && c.id !== chatId && isChatExtractionRunning(c.id))) return { status: "already_running" };
+            clearExtractionError(chatId);
+            let covered = coverageOf(record.messages, coverage.read(), chatId);
 			if (covered.uncovered.length === 0) return { status: "nothing_uncovered" };
 
 			// Catalog hydration can await the provider connection. Hold source

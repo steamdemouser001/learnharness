@@ -6,7 +6,8 @@
  * file (and the adapter implementations in src/store/).
  */
 
-import { chatStore } from "../store/chats.ts";
+import { chatStore, chatHistory } from "../store/chats.ts";
+import { readStudyNotes, saveStudyNote } from "../store/study-notes.ts";
 import { graphStore } from "../store/graph.ts";
 import { graphCoverage } from "../store/coverage.ts";
 import { sourceOrganizationStore } from "../store/source-organization.ts";
@@ -18,6 +19,8 @@ import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
 /** The wired adapters. Satisfies core/graph.ts's GraphWriteDeps structurally. */
 export const stores = {
+	chatHistory,
+	readStudyNotes, saveStudyNote,
 	chatStore,
 	graphStore,
 	/** The native graph record's host-owned coverage ledger

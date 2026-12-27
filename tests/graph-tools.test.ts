@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createProberTools } from "../src/agent/tools.ts";
+import { createProberTools, createTeacherTools } from "../src/agent/tools.ts";
 import { prepareAuditorReview, type AuditorCandidateBatch } from "../src/agent/tools/graph.ts";
 import type { ChatStore, GraphStore, JobStore } from "../src/core/ports.ts";
 import type { ChatSummary } from "../src/core/contracts/chat.ts";
@@ -277,4 +277,28 @@ describe("auditor graph tools", () => {
 		const miss = (await tools.list_propositions!.execute!("tc", { session: "no-such" })).details as string;
 		assert.equal(miss, 'No propositions born in session "no-such". Call list_sessions for the current ids.');
 	});
+});
+
+describe('teacher knowledge access', () => {
+  it('keeps the gate closed without a graph and separates compact coverage from targeted evidence', async () => {
+    const nodes = Array.from({ length: 42 }, (_, i) => node(`n${i}`, `性质${i}`, [pt('c1')]));
+    const { graphStore, chatStore } = fakeStores(nodes, { chats: [{ id: 'c1', title: '信号与系统', createdAt: '2026-12-20', updatedAt: '2026-12-21' }] });
+    graphStore.readStudyNotes = () => new Map([['n1', '平移仍有疑问']]);
+    graphStore.readChains = () => [{ id: 'a', premises: ['n0', 'n1'], conclusion: 'n2', createdAt: '', provenance: [] }];
+    assert.equal(createTeacherTools({ ...baseCtx, chatStore }).read_knowledge, undefined);
+    const tool = createTeacherTools({ ...baseCtx, chatStore, graphStore }).read_knowledge!;
+    const read = async (args: object) => JSON.parse((await tool.execute('k', args)).content.map(p => p.type === 'text' ? p.text : '').join(''));
+    const scan = await read({ query: '信号与系统' });
+    assert.equal(scan.total, 42);
+    assert.equal(scan.next, 40);
+    assert.equal((await read({ offset: scan.next })).items.length, 2);
+    assert.doesNotMatch(JSON.stringify(scan), /statement|疑问|m1/);
+    assert.deepEqual((await read({ query: '平移' })).items, [['n1', '性质1']]);
+    const detail = await read({ ids: ['n1', 'gone'] });
+    assert.equal(detail.items[0].learnerNote, '平移仍有疑问');
+    assert.equal(detail.items[0].statement, 'statement of 性质1');
+    assert.deepEqual(detail.items[0].sources, [pt('c1')]);
+    assert.equal(detail.items[0].reasoning[0].premises.length, 2);
+    assert.equal(detail.items[1].missing, true);
+  });
 });

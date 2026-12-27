@@ -326,6 +326,13 @@ export function Home({
 			<main className="absolute inset-0">
 				{rendering ? (
 					<GraphView
+                        onReview={name => {
+                            const request = `请围绕「${name}」安排复习。先按需查阅知识库，结合我的实际作答判断起点，给出有先后顺序和检验目标的计划，再带我练习。`;
+                            topicRef.current = [topicRef.current, request].filter(Boolean).join("\n");
+                            setTopic(topicRef.current);
+                            setMode("teach");
+                            requestAnimationFrame(() => topicInputRef.current?.focus());
+                        }}
 						folderFilterSlot={folderFilterSlot}
 						chainSelectOpen={chainSelectOpen}
 						practiceSelection={pickedIds}

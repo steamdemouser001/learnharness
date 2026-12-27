@@ -1049,6 +1049,8 @@ export async function handleChatInput(
 			: phase === "teach"
 			? createTeacherAgent(
 					{
+                        allowReview: !capturedSession.kind || capturedSession.kind === "teach",
+						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}),
 						chatId,
 						chatStore: stores.chatStore,
 						jobStore: stores.jobStore,

@@ -16,6 +16,7 @@
  */
 
 export * from "./contracts.ts";
+export type { ReviewAttempt } from "./study-review.ts";
 export { embedLearnerImage } from "./learner-image-svg.ts";
 export * from "./ports.ts";
 export * from "./chains.ts";

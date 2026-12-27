@@ -65,7 +65,16 @@ export interface EmissionStats {
 /** Source location for a proposition or reasoning-chain assertion. A message
  * ID anchors to a native transcript passage; chat-level and imported-file
  * provenance can omit that anchor by using an empty messageId. */
+export interface StudyBlock {
+    topic: string;
+    kind: string;
+    recall?: string;
+    explanation?: string;
+}
+
 export interface ProvenancePoint {
+    study?: StudyBlock;
+	evidence?: string[];
 	/** The chat this point anchors to — or a notes source id ("src_…"):
 	 *  imports carry no message anchors (provenance is the file itself,
 	 *  recorded through the mapping line + the source record). */
@@ -196,6 +205,7 @@ export interface CoverageEntry {
 
 /** One proposed proposition — a node candidate (or a re-encounter of one). */
 export interface ExtractedProposition {
+	study?: StudyBlock;
 	/** Extractor-local id ("p1", …) referenced by edges. */
 	id: string;
 	/** A very short label — a few words, a compact handle like a glossary

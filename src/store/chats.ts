@@ -211,7 +211,8 @@ export async function* readSavedChatsForEvidence(
 		: candidates();
 	for await (const { id, isFile } of entries) {
 		signal.throwIfAborted();
-		yield isFile && /^[A-Za-z0-9_-]+$/.test(id) ? await readEvidenceFile(id, maxFileBytes, signal) : null;
+		const record = isFile && /^[A-Za-z0-9_-]+$/.test(id) ? await readEvidenceFile(id, maxFileBytes, signal) : null;
+        if (!record?.archived || options?.sessionId) yield record;
 	}
 }
 
@@ -415,10 +416,42 @@ function renameChat(id: string, title: string): StoredChatRecord {
  *  owner 2026-09-22). False when the id is unknown — the route turns that
  *  into a 404. The record's graph traces and jobs are the route's
  *  choreography (core/graph-deletion.ts), not the store's. */
+// Private snapshots are deliberately outside the enumerable transcript directory.
+function historyFile(id: string) { return `${chatFile(id)}.history`; }
+function history(id: string): Record<string, unknown> {
+    try { return JSON.parse(fs.readFileSync(historyFile(id), 'utf8')); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw e; }
+}
+export const chatHistory = {
+    markFamily(id: string, family: string) {
+        const chat = getStoredChat(id);
+        if (!chat) throw Error('会话不存在');
+        writeChat({ ...chat, family }, 'metadata', true);
+    },
+    archive(id: string, archived: boolean) {
+        const chat = getStoredChat(id);
+        if (!chat) throw Error('会话不存在');
+        writeChat({ ...chat, archived }, 'metadata', true);
+        emit('chats-changed', {});
+    },
+    save(record: SavedChatRecord) {
+        writeChat(record, 'transcript', true);
+        emit('record-changed', { chatId: record.id });
+        emit('chats-changed', {});
+    },
+    snapshot(id: string, key: string, data: unknown) {
+        const versions = history(id);
+        versions[key] = data;
+        writeFileAtomicSync(historyFile(id), JSON.stringify(versions));
+    },
+    read(id: string, key: string) { return history(id)[key]; },
+};
+
 function deleteChat(id: string): boolean {
 	try {
 		const file = chatFile(id);
 		fs.unlinkSync(file);
+        try { fs.rmSync(historyFile(id), { force: true }); } catch (err) { console.error('History cleanup failed', err); }
 		invalidateChatObservers(writeObservers.byFile.get(file));
 		removeLeftoverTemps(file);
 		emit("chats-changed", {}); // only a real removal — the present-entry law

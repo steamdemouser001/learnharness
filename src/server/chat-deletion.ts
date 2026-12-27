@@ -2,7 +2,7 @@ import { closeLiveAcpSession } from "../agent/antigravity/acp-agent.ts";
 import { abortExtraction, abortGraphChatExtraction, clearExtractionError, isChatExtractionRunning } from "../agent/subagents/extraction.ts";
 import { isJobLive } from "../agent/subagents/aborts.ts";
 import type { SavedChatRecord } from "../core/contracts.ts";
-import { deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
+import { deleteSourcesTraces, deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
 import { hasNoBoundRecord, isNativeSessionKind } from "../core/session-kinds.ts";
 import { cleanupChatCoverage, type CoverageCleanup } from "./chat-coverage-cleanup.ts";
 import { deletionPending, reserveChatDeletion, type ChatDeletionReservation } from "./chat-deletion-reservation.ts";
@@ -240,7 +240,26 @@ export type ChatDeleteOutcome =
 	| { ok: false; status: number; code: string; error: string; jobIds?: string[]; report?: DeletionReport }
 	| { ok: true; mode: ChatDeleteMode; stats: ChatDeletionStats; jobsRemoved: number; graphRevision: number; report: DeletionReport };
 
-export async function deleteChatSession(chatId: string, mode: ChatDeleteMode): Promise<ChatDeleteOutcome> {
+export async function deleteChatSession(chatId: string, mode: ChatDeleteMode, branches: string[] = []): Promise<ChatDeleteOutcome> {
+    if (branches.length) {
+        const selected = new Set([chatId, ...branches]);
+        const expected = stores.chatStore.listChats().filter(c => c.ancestors?.includes(chatId));
+        if (expected.length !== branches.length || selected.size !== branches.length + 1 || expected.some(c => !selected.has(c.id))) {
+            return { ok: false, status: 409, code: 'branches_changed', error: '分支已变化，请重新确认。' };
+        }
+        const ids = [...branches, chatId];
+        try {
+            return await deleteReservedChats(ids, mode, () => undefined, (plans, reservation, report) => {
+                const stats = markGraphDeletion(report, () => deleteSourcesTraces(stores, selected, mode));
+                let jobsRemoved = 0;
+                for (const p of plans) jobsRemoved += deleteReservedChatRecord(p.chat, reservation, p.entry);
+                return { ok: true, mode, stats, jobsRemoved, graphRevision: graphRevision(), report };
+            });
+        } catch (error) {
+            const outcome = error instanceof ChatDeletionError ? error : deletionIoFailure(error, deletionReport(ids));
+            return { ok: false, status: outcome.status, code: outcome.code, error: outcome.message, report: outcome.report };
+        }
+    }
 	try {
 		return await deleteReservedChats([chatId], mode, () => undefined, ([plan], reservation, report) => {
 			const stats = markGraphDeletion(report, () => deleteChatTraces(stores, chatId, hasNoBoundRecord(plan!.chat) ? "preserve" : mode));

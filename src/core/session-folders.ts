@@ -9,6 +9,7 @@ import { placementOf, type SourceDirectory, type SourceFolder, type SourceOrgani
  */
 
 export interface SidebarSession {
+	ancestors?: string[];
 	id: string;
 	title: string;
 	updatedAt: string;
@@ -90,7 +91,28 @@ export function buildSessionTree<T extends SidebarSession>(
 				|| (holdsSessions(folder.id, within) && !inner.some((child) => child.type === "folder")))) continue;
 			children.push({ type: "folder", folder, children: inner, activity, score });
 		}
-		return children.sort(compare);
+		children.sort(compare);
+        if (query || !children.some(n => n.type === 'session' && n.session.ancestors?.length)) return children;
+        // Re-parent to the nearest visible ancestor, without changing saved history or folder membership.
+        const local = new Set(children.filter(n => n.type === 'session').map(n => n.session.id));
+        const descendants = new Map<string, typeof children>();
+        const roots: typeof children = [];
+        for (const child of children) {
+            const parent = child.type === 'session' && child.session.ancestors?.find(id => local.has(id));
+            if (!parent) roots.push(child);
+            else { const list = descendants.get(parent) ?? []; list.push(child); descendants.set(parent, list); }
+        }
+        const ordered: typeof children = [];
+        const visited = new Set<string>();
+        const add = (child: typeof children[number]) => {
+            if (child.type === 'folder') { ordered.push(child); return; }
+            if (visited.has(child.session.id)) return;
+            visited.add(child.session.id); ordered.push(child);
+            descendants.get(child.session.id)?.forEach(add);
+        };
+        roots.forEach(add);
+        children.forEach(child => { if (child.type === 'session') add(child); });
+        return ordered;
 	};
 	return build(null, new Set());
 }

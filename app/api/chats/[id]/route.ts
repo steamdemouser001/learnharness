@@ -104,7 +104,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 			{ status: 400 },
 		);
 	}
-	const outcome = await deleteChatSession(id, mode as ChatDeleteMode);
+	const branches = new URL(req.url).searchParams.getAll("branch");
+	const outcome = await deleteChatSession(id, mode as ChatDeleteMode, branches);
 	if (!outcome.ok) {
 		return Response.json(
 			{

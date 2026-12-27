@@ -107,19 +107,22 @@ export function deletionChoice(record: ChatRecordView): DeletionChoice {
  * Delete pressed again — the mode re-derives from the checkbox.
  */
 export function DeleteSessionDialog({
+    branches = [],
 	chat,
 	record = { status: "graph" },
 	onClose,
 	onDeleted,
 }: {
+	branches?: string[];
 	/** The session up for deletion; null = closed. */
 	chat: Pick<ChatListItem, "id" | "title"> | null;
 	/** What the session extracts into, from the client kind catalog. */
 	record?: ChatRecordView;
 	onClose: () => void;
 	/** Success path — the sidebar owns navigation + list patching. */
-	onDeleted: (id: string, mode: ChatDeleteMode, graphRevision: number) => void;
+	onDeleted: (id: string, mode: ChatDeleteMode, graphRevision: number, branches?: string[]) => void;
 }) {
+	const [cascade, setCascade] = useState(false);
 	const [traces, setTraces] = useState(false);
 	const [busy, setBusy] = useState(false);
 	// Retry IS pressing Delete again: the mode always derives from the
@@ -131,6 +134,7 @@ export function DeleteSessionDialog({
 	// Fresh state per session: closing resets, opening a new chat starts clean.
 	useEffect(() => {
 		if (!chat) {
+			setCascade(false);
 			setTraces(false);
 			setBusy(false);
 			setFailure(null);
@@ -140,11 +144,13 @@ export function DeleteSessionDialog({
 	const choice = deletionChoice(record);
 	const run = async () => {
 		if (!chat || busy) return;
+        const children = cascade ? branches : [];
+        if (children.length && !window.confirm(`确认永久删除此会话和全部 ${children.length} 个后代分支（含归档）？`)) return;
 		const mode: ChatDeleteMode = traces && choice.traces && !choice.traces.disabled ? "purge" : "preserve";
 		setBusy(true);
 		setFailure(null);
 		try {
-			const res = await fetch(`/api/chats/${chat.id}?mode=${mode}`, { method: "DELETE" });
+			const res = await fetch(`/api/chats/${chat.id}?mode=${mode}${children.map(id => `&branch=${encodeURIComponent(id)}`).join("")}`, { method: "DELETE" });
 			const body = (await res.json()) as {
 				ok?: boolean;
 				error?: string;
@@ -158,7 +164,7 @@ export function DeleteSessionDialog({
 				setBusy(false);
 				return;
 			}
-			onDeleted(chat.id, mode, body.graphRevision ?? 0);
+			onDeleted(chat.id, mode, body.graphRevision ?? 0, children);
 		} catch {
 			setFailure({ code: "network", error: "Delete failed — network error. Try again." });
 			setBusy(false);
@@ -168,6 +174,10 @@ export function DeleteSessionDialog({
 	if (!chat) return null;
 
 	return <DeleteSessionBody
+                branchChoice={branches.length ? <label className="mt-3 block text-sm">
+                    <input type="checkbox" checked={cascade} disabled={busy} onChange={e => setCascade(e.target.checked)} /> 同时删除全部 {branches.length} 个分支（含归档）
+                    <span className="mt-1 block text-xs text-muted-foreground">默认保留分支、继承消息及其知识来源。</span>
+                </label> : undefined}
 				chat={chat}
 				choice={choice}
 				traces={traces}
@@ -186,6 +196,7 @@ export function DeleteSessionDialog({
 /** The dialog's pure body — exported for SSR pins (the settings-dialog /
  *  node-dialog body pattern). The wrapper owns state + effects + portal. */
 export function DeleteSessionBody({
+    branchChoice,
 	chat,
 	traces,
 	busy,
@@ -198,6 +209,7 @@ export function DeleteSessionBody({
 	choice = { intro: copy.body, traces: copy.traces ? { ...copy.traces, disabled: false } : null },
 }: {
 	chat: Pick<ChatListItem, "id" | "title">;
+	branchChoice?: ReactNode;
 	choice?: DeletionChoice;
 	/** The traces checkbox — unchecked by default (preserve). */
 	traces: boolean;
@@ -231,6 +243,7 @@ export function DeleteSessionBody({
 				</code>
 			</div>
 			<p className="mt-2 text-sm text-muted-foreground">{choice.intro}</p>
+			{branchChoice}
 			{choice.traces && (
 				<label
 					data-testid={TRACES_COPY.testid}

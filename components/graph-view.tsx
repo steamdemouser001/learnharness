@@ -86,6 +86,7 @@ import { useInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
+import { KnowledgeReader } from "./knowledge-reader";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
 import {
@@ -954,6 +955,7 @@ export function observeNodeCardPosition(card: HTMLDivElement, container: HTMLDiv
 }
 
 export function GraphView({
+	onReview,
 	chainSelectOpen = false,
 	practiceSelection,
 	onPracticeSelectionChange,
@@ -962,6 +964,7 @@ export function GraphView({
 }: {
 	/** Where the folder filter control portals: the home header's top-left
 	 *  chrome, after the sidebar toggle. Absent → no folder filter control. */
+	onReview?: (name: string) => void;
 	folderFilterSlot?: HTMLElement | null;
 	/** PRACTICE SELECT (owner vision, 2026-10-04): the LIFTED, persistent
 	 *  pick set — every check/clear in the chain table (however opened)
@@ -978,6 +981,7 @@ export function GraphView({
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const cardRef = useRef<HTMLDivElement | null>(null);
 	const { resolvedMode, colors } = useAppearance();
+	const [reader, setReader] = useState<string | null>(null);
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	// Until the first successful /api/graph answer, the graph is unknown, not empty.
 	const [loadFailed, setLoadFailed] = useState(false);
@@ -1698,7 +1702,8 @@ export function GraphView({
 				    Import Notes always — the empty graph's entry point; search +
 				    settings only when nodes exist, fading in on their mount. */}
 				{folderFilter}
-				<GraphChromeRow
+                {snapshot && <button className="lh-no-drag h-9 shrink-0 rounded-xl border bg-card/90 px-3 text-xs hover:bg-accent" onClick={() => setReader("")}>知识速查</button>}
+                <GraphChromeRow
 					isEmpty={isEmpty}
 					query={query}
 					onQuery={setQuery}
@@ -1712,7 +1717,8 @@ export function GraphView({
 				/>
 			</div>
 
-			<NotesImportErrors errors={notesImport.errors} />
+			{reader !== null && snapshot && <KnowledgeReader graph={snapshot} initialId={reader} close={() => setReader(null)} plan={onReview} />}
+            <NotesImportErrors errors={notesImport.errors} />
 			<NotesImportNotices notices={notesImport.notices} />
 			{/* Top-right tail (owner, 2026-09-20): the pipeline cost number —
 			    just a number, hover-highlighted, dropdown breakdown — then
@@ -1746,6 +1752,7 @@ export function GraphView({
 					className="lh-no-drag absolute z-10 w-80 max-w-[calc(100%-1rem)] rounded-xl border bg-card p-4 text-left shadow-lg"
 				>
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
+                    <button type="button" className="mt-3 w-full rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={() => setReader(selected.node.id)}>查阅与复习</button>
 					<button type="button" className="mt-3 w-full rounded-lg bg-accent px-3 py-2 text-sm hover:underline" onClick={() => focusScope({node: selected.node.id})}>聚焦此点与直接关联</button>
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
