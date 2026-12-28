@@ -154,7 +154,10 @@ function withoutTree(directory: SourceDirectory, scope: FolderDeletionScope): So
 	state.folders = state.folders.filter(f => !folderIds.has(f.id));
 	state.placements = Object.fromEntries(Object.entries(state.placements).flatMap(([id, placement]) => {
 		if (chatIds.has(id)) return [];
-		if (placement.folderId !== null && folderIds.has(placement.folderId)) return [[id, { ...placement, folderId: scope.parentId }]];
+		if (placement.folderId !== null && folderIds.has(placement.folderId)) {
+			const { order: _drop, ...rest } = placement;
+			return [[id, { ...rest, folderId: scope.parentId }]];
+		}
 		return [[id, placement]];
 	}));
 	return { organization: state, sources: directory.sources.filter(source => !chatIds.has(source.id)) };

@@ -62,7 +62,7 @@ function setup() {
 		[teach.id]: { folderId: "inner" },
 		[practice.id]: { folderId: "outer" },
 		[kept.id]: { folderId: "side" },
-		book: { folderId: "inner", name: "My book" },
+		book: { folderId: "inner", name: "My book", order: 3 },
 	} });
 	return { teach, practice, kept };
 }

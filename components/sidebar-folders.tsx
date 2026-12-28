@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent, type HTMLAttributes, type MouseEvent as ReactMouseEvent } from "react";
 import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
-import { canMoveFolder, type OrganizationAction, type SourceFolder, type SourceOrganization } from "@/src/core";
+import { canMoveFolder, placementOf, type OrganizationAction, type SidebarSession, type SourceFolder, type SourceOrganization } from "@/src/core";
 import { EditableSourceName, SOURCE_DRAG_TYPE, SourceDragRow } from "@/components/source-folder-tree";
+import { FOLDER_SORT_EDGE_FRACTION, reorderedIds, siblingIds, sortPositionAt, type SidebarSortPosition } from "@/components/sidebar-reorder";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,17 +63,113 @@ export function useOpenFolders() {
 	return { openFolders, setOpen };
 }
 
-/** Drop targets for sessions and folders: a folder, a row inside a folder
- * (its folder), or the empty area below the list (out of all folders). */
-export function useSidebarDrop(organization: SourceOrganization | undefined, change: (action: OrganizationAction) => Promise<unknown>) {
+export interface SidebarSortTarget {
+	kind: "session" | "folder";
+	parentId: string | null;
+	id: string;
+	position: SidebarSortPosition;
+}
+
+type DraggedItem = { kind: "source" | "folder"; id: string };
+
+function dragItem(transfer: DataTransfer): DraggedItem | null {
+	const raw = transfer.getData(SOURCE_DRAG_TYPE);
+	if (!raw) return null;
+	try {
+		const item = JSON.parse(raw) as { kind?: unknown; id?: unknown };
+		return item && (item.kind === "source" || item.kind === "folder") && typeof item.id === "string"
+			? { kind: item.kind, id: item.id } : null;
+	} catch { return null; }
+}
+
+function itemParent(organization: SourceOrganization, item: DraggedItem): string | null | undefined {
+	if (item.kind === "source") return placementOf(organization, item.id)?.folderId ?? null;
+	return organization.folders.find((folder) => folder.id === item.id)?.parentId;
+}
+
+/** Drop targets for sessions and folders: move into a folder / out to the
+ * root, plus same-level manual sorting (session vs session, folder vs folder).
+ * Folder rows sort only in their top/bottom edge strips; the middle nests. */
+export function useSidebarDrop(organization: SourceOrganization | undefined, change: (action: OrganizationAction) => Promise<unknown>, options: {
+	query?: string;
+	chats?: readonly SidebarSession[] | null;
+	sources?: readonly { id: string }[] | null;
+} = {}) {
 	const [dropTarget, setDropTarget] = useState<string | null | undefined>(undefined);
-	const [dragged, setDragged] = useState<{ kind: "source" | "folder"; id: string }>();
+	const [sortTarget, setSortTarget] = useState<SidebarSortTarget | null>(null);
+	const [dragged, setDragged] = useState<DraggedItem>();
+	const searching = (options.query ?? "").trim() !== "";
+	const setSort = (next: SidebarSortTarget | null) => setSortTarget((previous) =>
+		previous === next || (previous && next && previous.kind === next.kind && previous.id === next.id
+			&& previous.parentId === next.parentId && previous.position === next.position) ? previous : next);
+	const pointerPosition = (event: DragEvent, edge: number): SidebarSortPosition | null => {
+		const target = event.currentTarget as HTMLElement;
+		const rect = typeof target.getBoundingClientRect === "function" ? target.getBoundingClientRect() : null;
+		return sortPositionAt(event.clientY - (rect?.top ?? 0), rect?.height ?? 0, edge);
+	};
+	const canSort = (item: DraggedItem, kind: "session" | "folder", id: string, parentId: string | null): boolean => {
+		if (searching || !organization || item.id === id) return false;
+		if ((item.kind === "source" ? "session" : "folder") !== kind) return false;
+		return itemParent(organization, item) === parentId;
+	};
+	// Row-level targets: sort same-level siblings, otherwise keep the move
+	// behavior (session -> its folder, folder -> into the target folder).
+	const rowDropProps = (kind: "session" | "folder", id: string, sortParentId: string | null, moveParentId: string | null) => organization ? {
+		onDragOver(event: DragEvent) {
+			if (!Array.from(event.dataTransfer.types).includes(SOURCE_DRAG_TYPE)) return;
+			event.preventDefault(); event.stopPropagation();
+			const item = dragged;
+			if (item?.id === id) {
+				event.dataTransfer.dropEffect = "none";
+				setDropTarget(undefined); setSort(null);
+				return;
+			}
+			if (item && canSort(item, kind, id, sortParentId)) {
+				const position = pointerPosition(event, kind === "folder" ? FOLDER_SORT_EDGE_FRACTION : 0.5);
+				if (position !== null) {
+					event.dataTransfer.dropEffect = "move";
+					setDropTarget(undefined);
+					setSort({ kind, parentId: sortParentId, id, position });
+					return;
+				}
+				// Same-parent folder row, middle zone: fall through and nest.
+			}
+			const valid = item?.kind !== "folder" || canMoveFolder(organization, item.id, moveParentId);
+			event.dataTransfer.dropEffect = valid ? "move" : "none";
+			setSort(null);
+			setDropTarget(valid ? moveParentId : undefined);
+		},
+		onDragLeave(event: DragEvent) {
+			if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+			event.stopPropagation();
+			setSortTarget((previous) => previous && previous.kind === kind && previous.id === id && previous.parentId === sortParentId ? null : previous);
+			setDropTarget((previous) => previous === moveParentId ? undefined : previous);
+		},
+		onDrop(event: DragEvent) {
+			const item = dragItem(event.dataTransfer);
+			if (!item) return;
+			event.preventDefault(); event.stopPropagation();
+			setDropTarget(undefined); setSortTarget(null); setDragged(undefined);
+			if (item.id === id) return;
+			if (canSort(item, kind, id, sortParentId)) {
+				const position = pointerPosition(event, kind === "folder" ? FOLDER_SORT_EDGE_FRACTION : 0.5);
+				if (position !== null) {
+					const ids = siblingIds(organization, options.chats, options.sources, sortParentId, kind);
+					const next = reorderedIds(ids, item.id, id, position);
+					if (next) { void change({ action: "reorder", parentId: sortParentId, kind, ids: next }).catch(() => {}); return; }
+				}
+			}
+			if (item.kind === "folder" && !canMoveFolder(organization, item.id, moveParentId)) return;
+			void change({ action: "move", kind: item.kind, id: item.id, parentId: moveParentId }).catch(() => {});
+		},
+	} : {};
 	const dropProps = (parentId: string | null) => organization ? {
 		onDragOver(event: DragEvent) {
 			if (!Array.from(event.dataTransfer.types).includes(SOURCE_DRAG_TYPE)) return;
 			event.preventDefault(); event.stopPropagation();
 			const valid = dragged?.kind !== "folder" || canMoveFolder(organization, dragged.id, parentId);
 			event.dataTransfer.dropEffect = valid ? "move" : "none";
+			setSort(null);
 			setDropTarget(valid ? parentId : undefined);
 		},
 		onDragLeave(event: DragEvent) {
@@ -81,41 +178,46 @@ export function useSidebarDrop(organization: SourceOrganization | undefined, cha
 			setDropTarget((previous) => previous === parentId ? undefined : previous);
 		},
 		onDrop(event: DragEvent) {
-			const raw = event.dataTransfer.getData(SOURCE_DRAG_TYPE);
-			if (!raw) return;
+			const item = dragItem(event.dataTransfer);
+			if (!item) return;
 			event.preventDefault(); event.stopPropagation();
-			setDropTarget(undefined); setDragged(undefined);
-			let item: { kind?: unknown; id?: unknown };
-			try { item = JSON.parse(raw); } catch { return; }
-			if (!item || typeof item !== "object" || (item.kind !== "source" && item.kind !== "folder") || typeof item.id !== "string") return;
+			setDropTarget(undefined); setSortTarget(null); setDragged(undefined);
 			if (item.kind === "folder" && !canMoveFolder(organization, item.id, parentId)) return;
 			void change({ action: "move", kind: item.kind, id: item.id, parentId }).catch(() => {});
 		},
 	} : {};
 	const containerProps = {
 		onDragStart(event: DragEvent) {
-			try {
-				const item = JSON.parse(event.dataTransfer.getData(SOURCE_DRAG_TYPE));
-				if (item && (item.kind === "source" || item.kind === "folder") && typeof item.id === "string") setDragged(item);
-			} catch { /* an unrelated drag is not an organization move */ }
+			const item = dragItem(event.dataTransfer);
+			if (item) setDragged(item);
 		},
-		onDragEnd() { setDropTarget(undefined); setDragged(undefined); },
+		onDragEnd() { setDropTarget(undefined); setSortTarget(null); setDragged(undefined); },
 	};
-	return { dropTarget, dropProps, containerProps };
+	return { dropTarget, sortTarget, dropProps, rowDropProps, containerProps };
 }
 
-export function SidebarFolderRow({ folder, depth, open, dropActive, renaming, onToggle, onContextMenu, onRename, onRenameDone, draggable, compact = false }: {
+/** Insertion line for same-level sorting: top edge = before, bottom = after. */
+export function SidebarDropIndicator({ position }: { position: SidebarSortPosition }) {
+	return <div aria-hidden="true" data-testid="sidebar-drop-indicator" data-drop-position={position}
+		className={cn("pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-primary", position === "before" ? "top-0" : "bottom-0")} />;
+}
+
+export function SidebarFolderRow({ folder, depth, open, dropActive, renaming, onToggle, onContextMenu, onRename, onRenameDone, draggable, compact = false, sortPosition = null, dropHandlers }: {
 	folder: SourceFolder; depth: number; open: boolean; dropActive: boolean; renaming: boolean; draggable: boolean; compact?: boolean;
 	onToggle: () => void;
 	onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 	onRename: (name: string) => Promise<unknown>;
 	onRenameDone: () => void;
+	sortPosition?: SidebarSortPosition | null;
+	dropHandlers?: Pick<HTMLAttributes<HTMLDivElement>, "onDragOver" | "onDragLeave" | "onDrop">;
 }) {
 	const Icon = open ? FolderOpenIcon : FolderIcon;
 	return (
 		<SourceDragRow kind="folder" id={folder.id} name={folder.name} enabled={draggable && !renaming}
-			data-testid={`sidebar-folder-row-${folder.id}`} data-drop-active={dropActive}
+			data-testid={`sidebar-folder-row-${folder.id}`} data-drop-active={dropActive} data-drop-position={sortPosition ?? undefined}
+			{...dropHandlers}
 			style={{ marginLeft: sidebarRowBox(depth).marginLeft }} className={cn("relative transition-colors", dropActive && "bg-accent/50")}>
+			{sortPosition && <SidebarDropIndicator position={sortPosition} />}
 			{renaming ? (
 				<div className={cn("flex w-full items-center gap-1 pr-3", compact ? SIDEBAR_COMPACT_ROW : "py-1.5")} style={{ paddingLeft: sidebarFolderBox(depth).paddingLeft }}>
 					<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground/70", open && "rotate-90")} />

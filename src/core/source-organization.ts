@@ -9,11 +9,15 @@ export interface SourceFolder {
 	createdAt: string;
 	/** Original picker-relative directory, retained through renames/moves. */
 	importPath?: string;
+	/** Manual sidebar sort position within its parent level. */
+	order?: number;
 }
 export interface SourcePlacement {
 	folderId: string | null;
 	/** Imported-file display override only; chat titles live in ChatStore. */
 	name?: string;
+	/** Manual sidebar sort position within its folder level. */
+	order?: number;
 }
 export interface SourceOrganization {
 	version: 1;
@@ -45,6 +49,7 @@ export type OrganizationAction =
 	| { action: "rename-folder"; id: string; name: string }
 	| { action: "rename-source"; id: string; name: string }
 	| { action: "move"; kind: "source" | "folder"; id: string; parentId: string | null }
+	| { action: "reorder"; parentId: string | null; kind: "session" | "folder"; ids: string[] }
 	| { action: "delete-folder"; id: string };
 
 export const emptySourceOrganization = (): SourceOrganization => ({ version: 1, folders: [], placements: {} });
@@ -79,14 +84,16 @@ export function parseSourceOrganization(raw: unknown): SourceOrganization {
 	for (const f of r.folders) {
 		if (!f || typeof f.id !== "string" || !f.id || ids.has(f.id) || typeof f.name !== "string" || !f.name.trim()
 			|| (f.parentId !== null && typeof f.parentId !== "string") || typeof f.createdAt !== "string"
-			|| (f.importPath !== undefined && typeof f.importPath !== "string")) return fail();
+			|| (f.importPath !== undefined && typeof f.importPath !== "string")
+			|| (f.order !== undefined && !Number.isFinite(f.order))) return fail();
 		ids.add(f.id);
 	}
 	const state = r as SourceOrganization;
 	for (const f of state.folders) if (!canMoveFolder(state, f.id, f.parentId)) return fail();
 	for (const p of Object.values(state.placements)) {
 		if (!p || typeof p !== "object" || (p.folderId !== null && !ids.has(p.folderId))
-			|| (p.name !== undefined && (typeof p.name !== "string" || !p.name.trim()))) return fail();
+			|| (p.name !== undefined && (typeof p.name !== "string" || !p.name.trim()))
+			|| (p.order !== undefined && !Number.isFinite(p.order))) return fail();
 	}
 	return state;
 }
@@ -104,6 +111,11 @@ export function parseOrganizationAction(raw: unknown): OrganizationAction {
 		case "move":
 			if (r.kind !== "source" && r.kind !== "folder") throw new Error("Invalid move kind.");
 			return { action: r.action, id: id(), kind: r.kind, parentId: parent() };
+		case "reorder":
+			if (r.kind !== "session" && r.kind !== "folder") throw new Error("Invalid reorder kind.");
+			if (!Array.isArray(r.ids) || r.ids.some((id) => typeof id !== "string" || !id)
+				|| new Set(r.ids).size !== r.ids.length) throw new Error("Reorder IDs must be unique non-empty strings.");
+			return { action: r.action, parentId: parent(), kind: r.kind, ids: r.ids as string[] };
 		default: throw new Error("Unknown source organization action.");
 	}
 }
@@ -119,7 +131,26 @@ export function applyOrganizationAction(state: SourceOrganization, action: Exclu
 	}
 	if (action.action === "move" && action.kind === "source") {
 		if (!sourceIds.has(action.id)) throw new Error("Source no longer exists.");
-		next.placements = { ...next.placements, [action.id]: { ...placementOf(next, action.id), folderId: action.parentId } };
+		const { order: _drop, ...rest } = placementOf(next, action.id) ?? {};
+		next.placements = { ...next.placements, [action.id]: { ...rest, folderId: action.parentId } };
+		return next;
+	}
+	if (action.action === "reorder") {
+		const members = action.kind === "session"
+			? [...sourceIds].filter((id) => (placementOf(next, id)?.folderId ?? null) === action.parentId)
+			: next.folders.filter((f) => f.parentId === action.parentId).map((f) => f.id);
+		const expected = new Set(members);
+		if (action.ids.length !== expected.size || new Set(action.ids).size !== action.ids.length
+			|| !action.ids.every((id) => expected.has(id))) throw new Error("Reorder must list every item at this level.");
+		if (action.kind === "session") {
+			for (const [index, id] of action.ids.entries())
+				next.placements[id] = { ...placementOf(next, id), folderId: action.parentId, order: index };
+		} else {
+			for (const [index, id] of action.ids.entries()) {
+				const reordered = next.folders.find((f) => f.id === id)!;
+				reordered.order = index;
+			}
+		}
 		return next;
 	}
 	const folder = next.folders.find((f) => f.id === action.id);
@@ -128,10 +159,14 @@ export function applyOrganizationAction(state: SourceOrganization, action: Exclu
 	else if (action.action === "move") {
 		if (!canMoveFolder(next, action.id, action.parentId)) throw new Error("A folder cannot be moved into itself or its descendants.");
 		folder.parentId = action.parentId;
+		delete folder.order;
 	} else {
 		if (!folderIsEmpty(next, action.id, sourceIds)) throw new Error("Only empty folders can be removed. Move their entries out first.");
 		next.folders = next.folders.filter((f) => f.id !== action.id);
-		for (const [id, p] of Object.entries(next.placements)) if (p.folderId === action.id) next.placements[id] = { ...p, folderId: null };
+		for (const [id, p] of Object.entries(next.placements)) if (p.folderId === action.id) {
+			const { order: _drop, ...rest } = p;
+			next.placements[id] = { ...rest, folderId: null };
+		}
 	}
 	return next;
 }

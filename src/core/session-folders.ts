@@ -28,6 +28,9 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: tr
  * - outside search, folders order by recent activity (a folder's activity is
  *   its newest visible session, subfolders included), folders without visible
  *   sessions follow A–Z after them; sessions order by recent activity;
+ * - manual `order` (outside search) ranks set items after unset ones at each
+ *   level; among set items, `order` ascending, then activity; unset items keep
+ *   the activity/A–Z rules;
  * - while searching, folders still lead; within the folders and within the
  *   sessions each level ranks by best match score (activity breaks ties);
  * - while searching, folders without matching sessions are hidden;
@@ -61,8 +64,18 @@ export function buildSessionTree<T extends SidebarSession>(
 	const activityOf = (node: SessionTreeNode<T>) => node.type === "session" ? node.session.updatedAt : node.activity;
 	const nameOf = (node: SessionTreeNode<T>) => node.type === "session" ? node.session.title : node.folder.name;
 	const idOf = (node: SessionTreeNode<T>) => node.type === "session" ? node.session.id : node.folder.id;
+	const orderOf = (node: SessionTreeNode<T>): number | undefined => node.type === "session"
+		? (organization ? placementOf(organization, node.session.id)?.order : undefined)
+		: node.folder.order;
 	const compare = (a: SessionTreeNode<T>, b: SessionTreeNode<T>): number => {
 		if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+		// Manual order applies only outside search; unset items lead, then activity.
+		if (!query) {
+			const ao = orderOf(a), bo = orderOf(b);
+			if (ao !== undefined && bo !== undefined && ao !== bo) return ao - bo;
+			const ah = ao !== undefined ? 1 : 0, bh = bo !== undefined ? 1 : 0;
+			if (ah !== bh) return ah - bh;
+		}
 		const aa = activityOf(a), ba = activityOf(b);
 		// Folders without visible sessions follow the other folders, A–Z.
 		if (aa === null || ba === null) {

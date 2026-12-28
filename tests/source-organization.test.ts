@@ -87,6 +87,45 @@ it("only structurally empty folders can be removed; an empty source record still
 	assert.equal(state.placements.s1?.folderId, null);
 });
 
+it("moves drop stale order so moved items sort at the top of their new level", () => {
+	let state = placeImportedSource(emptySourceOrganization(), "s1", "A/a.md", fresh);
+	const a = state.folders[0]!.id;
+	state = placeImportedSource(state, "s2", "B/b.md", fresh);
+	const b = state.folders[1]!.id;
+	state = apply(state, { action: "reorder", parentId: null, kind: "folder", ids: [b, a] });
+	assert.equal(state.folders.find((f) => f.id === b)?.order, 0);
+	assert.equal(state.folders.find((f) => f.id === a)?.order, 1);
+	state = apply(state, { action: "reorder", parentId: a, kind: "session", ids: ["s1"] });
+	state.placements.s1 = { ...state.placements.s1!, name: "Custom", order: 3 };
+	state.placements.s2 = { folderId: null, name: "Root title", order: 5 };
+
+	state = apply(state, { action: "move", kind: "source", id: "s1", parentId: b });
+	assert.deepEqual(state.placements.s1, { folderId: b, name: "Custom" });
+	state = apply(state, { action: "move", kind: "source", id: "s1", parentId: null });
+	assert.deepEqual(state.placements.s1, { folderId: null, name: "Custom" });
+	state = apply(state, { action: "move", kind: "source", id: "s2", parentId: null });
+	assert.deepEqual(state.placements.s2, { folderId: null, name: "Root title" });
+
+	state = apply(state, { action: "move", kind: "folder", id: b, parentId: a });
+	const moved = state.folders.find((f) => f.id === b)!;
+	assert.equal(moved.parentId, a);
+	assert.equal(Object.hasOwn(moved, "order"), false);
+	assert.equal(state.folders.find((f) => f.id === a)?.order, 1, "unmoved parent keeps its order");
+	assert.deepEqual(parseSourceOrganization(state), state);
+});
+
+it("deleting an empty folder drops order from sources returned to root", () => {
+	let state = placeImportedSource(emptySourceOrganization(), "s1", "A/a.md", fresh);
+	const a = state.folders[0]!.id;
+	// A placement for an ID outside sourceIds is tolerated by folderIsEmpty,
+	// so delete-folder relocates it to root; its order must be dropped.
+	state.placements.s1 = { folderId: a, name: "Kept title", order: 4 };
+	state = applyOrganizationAction(state, { action: "delete-folder", id: a }, new Set(), fresh());
+	assert.deepEqual(state.placements.s1, { folderId: null, name: "Kept title" });
+	assert.equal(state.folders.length, 0);
+	assert.deepEqual(parseSourceOrganization(state), state);
+});
+
 it("action validation rejects invalid shapes, but trims nonempty names like session renaming", () => {
 	for (const raw of [null, [], {}, { action: "create-folder", name: "", parentId: null }, { action: "create-folder", name: "x" }, { action: "move", kind: "node", id: "x", parentId: null }, { action: "rename-source", id: "x", name: 4 }]) assert.throws(() => parseOrganizationAction(raw));
 	assert.deepEqual(parseOrganizationAction({ action: "rename-source", id: "s1", name: "  New name  " }), { action: "rename-source", id: "s1", name: "New name" });
@@ -94,4 +133,81 @@ it("action validation rejects invalid shapes, but trims nonempty names like sess
 
 it("corrupt/newer organization refuses instead of silently resetting or allowing cycles", () => {
 	for (const raw of [{ version: 2, folders: [], placements: {} }, { version: 1, folders: [{ id: "a", name: "A", parentId: "a", createdAt: "x" }], placements: {} }, { version: 1, folders: [], placements: { s: { folderId: "gone" } } }]) assert.throws(() => parseSourceOrganization(raw), /invalid or newer/);
+});
+
+it("reorder action parses valid shapes and rejects invalid kinds/ids/parents", () => {
+	assert.deepEqual(parseOrganizationAction({ action: "reorder", parentId: null, kind: "session", ids: [] }),
+		{ action: "reorder", parentId: null, kind: "session", ids: [] });
+	assert.deepEqual(parseOrganizationAction({ action: "reorder", parentId: "f1", kind: "folder", ids: ["a", "b"] }),
+		{ action: "reorder", parentId: "f1", kind: "folder", ids: ["a", "b"] });
+	for (const raw of [
+		{ action: "reorder", kind: "session", ids: [] },
+		{ action: "reorder", parentId: 1, kind: "session", ids: [] },
+		{ action: "reorder", parentId: null, kind: "source", ids: [] },
+		{ action: "reorder", parentId: null, kind: "session", ids: "a" },
+		{ action: "reorder", parentId: null, kind: "session", ids: ["a", ""] },
+		{ action: "reorder", parentId: null, kind: "session", ids: ["a", 2] },
+		{ action: "reorder", parentId: null, kind: "session", ids: ["a", "a"] },
+	]) assert.throws(() => parseOrganizationAction(raw));
+});
+
+it("organization parsing validates optional numeric order fields", () => {
+	const ok = { version: 1, folders: [{ id: "a", name: "A", parentId: null, createdAt: "x", order: 0 }], placements: { s: { folderId: "a", order: 1.5 } } };
+	assert.deepEqual(parseSourceOrganization(ok), ok);
+	const legacy = { version: 1, folders: [{ id: "a", name: "A", parentId: null, createdAt: "x" }], placements: { s: { folderId: "a" } } };
+	assert.deepEqual(parseSourceOrganization(legacy), legacy);
+	for (const raw of [
+		{ version: 1, folders: [{ id: "a", name: "A", parentId: null, createdAt: "x", order: "1" }], placements: {} },
+		{ version: 1, folders: [{ id: "a", name: "A", parentId: null, createdAt: "x", order: Number.NaN }], placements: {} },
+		{ version: 1, folders: [{ id: "a", name: "A", parentId: null, createdAt: "x", order: Infinity }], placements: {} },
+		{ version: 1, folders: [], placements: { s: { folderId: null, order: "1" } } },
+		{ version: 1, folders: [], placements: { s: { folderId: null, order: -Infinity } } },
+	]) assert.throws(() => parseSourceOrganization(raw), /invalid or newer/);
+});
+
+it("reorder writes order across the listed level only, preserving placement names and folders", () => {
+	let state = placeImportedSource(emptySourceOrganization(), "s1", "A/a.md", fresh);
+	const root = state.folders[0]!.id;
+	state = placeImportedSource(state, "s2", "B/b.md", fresh);
+	const other = state.folders[1]!.id;
+	state = placeImportedSource(state, "s3", "A/Sub/c.md", fresh);
+	const sub = state.folders[2]!.id;
+	state = apply(state, { action: "move", kind: "source", id: "s2", parentId: null });
+	state.placements.s1 = { ...state.placements.s1!, name: "Custom" };
+	// Root sessions: only s2 (s1 lives in root folder A, s3 in A/Sub).
+	state = apply(state, { action: "reorder", parentId: null, kind: "session", ids: ["s2"] });
+	assert.deepEqual(state.placements.s2, { folderId: null, order: 0 });
+	assert.equal(state.placements.s3?.order, undefined, "nested sessions untouched");
+	// Folder A holds s1; reorder inside A keeps the name and touches only A's sessions.
+	state = apply(state, { action: "reorder", parentId: root, kind: "session", ids: ["s1"] });
+	assert.deepEqual(state.placements.s1, { folderId: root, name: "Custom", order: 0 });
+	assert.deepEqual(state.placements.s2, { folderId: null, order: 0 }, "other levels untouched");
+	// Folder reorder within root: root folders are A (root) and B (other).
+	state = apply(state, { action: "reorder", parentId: null, kind: "folder", ids: [other, root] });
+	assert.equal(state.folders.find((f) => f.id === other)?.order, 0);
+	assert.equal(state.folders.find((f) => f.id === root)?.order, 1);
+	assert.equal(state.folders.find((f) => f.id === sub)?.order, undefined);
+	// Subfolder level reorder.
+	const nested = placeImportedSource(emptySourceOrganization(), "x", "P/Q/r.md", fresh);
+	const p = nested.folders[0]!.id;
+	const reordered = apply(nested, { action: "reorder", parentId: p, kind: "folder", ids: [nested.folders[1]!.id] });
+	assert.equal(reordered.folders[1]?.order, 0);
+	assert.deepEqual(parseSourceOrganization(reordered), reordered);
+});
+
+it("reorder rejects missing parents and incomplete, extra, duplicate or unknown IDs", () => {
+	let state = placeImportedSource(emptySourceOrganization(), "s1", "A/a.md", fresh);
+	const root = state.folders[0]!.id;
+	state = placeImportedSource(state, "s2", "B/b.md", fresh);
+	state = apply(state, { action: "move", kind: "source", id: "s2", parentId: null });
+	const reorderAction = (parentId: string | null, kind: "session" | "folder", ids: string[]) =>
+		applyOrganizationAction(state, { action: "reorder", parentId, kind, ids }, new Set(["s1", "s2", "s3"]), fresh());
+	assert.throws(() => reorderAction("missing", "session", ["s2"]), /no longer exists/);
+	assert.throws(() => reorderAction(null, "session", ["s2"]), /every item/);
+	assert.throws(() => reorderAction(null, "session", ["s2", "s3", "s1"]), /every item/);
+	assert.throws(() => reorderAction(null, "session", ["s2", "s2"]), /every item/);
+	assert.throws(() => reorderAction(null, "session", ["s2", "unknown"]), /every item/);
+	assert.throws(() => reorderAction(root, "session", []), /every item/);
+	assert.throws(() => reorderAction(null, "folder", [root]), /every item/);
+	assert.throws(() => reorderAction(null, "folder", [root, root]), /every item/);
 });

@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { buildSessionTree, flattenSessionTree, folderDeletionScope, placementOf, type FolderDeletionScope, type SessionTreeNode } from "@/src/core";
 import { useSourceDirectory } from "@/components/source-directory";
-import { NewFolderRow, SidebarFolderRow, SidebarFolderRule, SIDEBAR_COMPACT_ROW, sidebarNameFont, sidebarRail, sidebarRowBox, useOpenFolders, useSidebarDrop } from "@/components/sidebar-folders";
+import { NewFolderRow, SidebarFolderRow, SidebarFolderRule, SidebarDropIndicator, SIDEBAR_COMPACT_ROW, sidebarNameFont, sidebarRail, sidebarRowBox, useOpenFolders, useSidebarDrop } from "@/components/sidebar-folders";
 import { useAppearance } from "@/components/settings/appearance";
 import { SourceDragRow } from "@/components/source-folder-tree";
 import { OverlayScrollArea } from "@/components/overlay-scroll";
@@ -730,7 +730,7 @@ function SessionsSidebar() {
 
 	/* ── Folders (approved plan): drag to move, right-click a folder for
 	   Rename / New subfolder / Delete. ── */
-	const folderDrop = useSidebarDrop(organization, changeFolders);
+	const folderDrop = useSidebarDrop(organization, changeFolders, { query, chats, sources: directory?.sources });
 	const [creatingFolder, setCreatingFolder] = useState<{ parentId: string | null } | null>(null);
 	const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
 	const [ctxFolderId, setCtxFolderId] = useState<string | null>(null);
@@ -802,9 +802,12 @@ function SessionsSidebar() {
 			const c = node.session;
             const level = c.ancestors?.filter(id => chats?.some(peer => peer.id === id && !!peer.archived === archived)).length ?? 0;
 			const placedIn = organization ? placementOf(organization, c.id)?.folderId ?? null : null;
+			const sortPosition = folderDrop.sortTarget?.kind === "session" && folderDrop.sortTarget.id === c.id ? folderDrop.sortTarget.position : null;
 			return (
 				<SourceDragRow key={c.id} kind="source" id={c.id} name={c.title} enabled={Boolean(organization) && renamingId !== c.id}
-					className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft + Math.min(level, 4) * 12 }} {...folderDrop.dropProps(placedIn)}>
+					data-drop-position={sortPosition ?? undefined}
+					className="relative" style={{ marginLeft: sidebarRowBox(depth).marginLeft + Math.min(level, 4) * 12 }} {...folderDrop.rowDropProps("session", c.id, placedIn, placedIn)}>
+					{sortPosition && <SidebarDropIndicator position={sortPosition} />}
 					{renamingId === c.id ? (
 						<RenameRow
 							chat={c}
@@ -835,6 +838,7 @@ function SessionsSidebar() {
 		const folderOpen = isFolderOpen(folder.id);
 		const creatingHere = creatingFolder?.parentId === folder.id;
 		const contentsShown = folderOpen && (node.children.length > 0 || creatingHere);
+		const sortPosition = folderDrop.sortTarget?.kind === "folder" && folderDrop.sortTarget.id === folder.id ? folderDrop.sortTarget.position : null;
 		return (
 			<div key={folder.id} data-testid={`sidebar-folder-branch-${folder.id}`} className="relative" {...folderDrop.dropProps(folder.id)}>
 				{/* Adjacent folders share one rule. Expanded folders use the
@@ -852,6 +856,8 @@ function SessionsSidebar() {
 					compact={compactSessionList}
 					draggable={Boolean(organization)}
 					dropActive={folderDrop.dropTarget === folder.id}
+					sortPosition={sortPosition}
+					dropHandlers={folderDrop.rowDropProps("folder", folder.id, folder.parentId, folder.id)}
 					renaming={renamingFolderId === folder.id}
 					onToggle={() => toggleFolder(folder.id)}
 					onContextMenu={(e) => openFolderContext(e, folder.id)}

@@ -75,6 +75,39 @@ describe("buildSessionTree", () => {
 		assert.deepEqual(shape(buildSessionTree(sessions, undefined, { query: "" })), ["s3", "s2", "s1", "s4"]);
 	});
 
+	it("manual session and folder order applies outside search, unset items lead, search ignores it", () => {
+		const folders = [
+			{ ...folder("f-b", "Bravo"), order: 1 },
+			{ ...folder("f-a", "Alpha"), order: 0 },
+			{ ...folder("f-c", "Charlie") },
+		];
+		const o: SourceOrganization = {
+			version: 1,
+			folders,
+			placements: {
+				s3: { folderId: null, order: 1 },
+				s2: { folderId: "f-a", order: 1 },
+				s4: { folderId: null, order: 0 },
+				s1: { folderId: "f-a", order: 0 },
+			},
+		};
+		// Unset Charlie leads other folders; set folders follow by order (not activity).
+		const tree = buildSessionTree(sessions, o, { query: "" });
+		assert.deepEqual(shape(tree), [
+			{ "f-c": [] },
+			{ "f-a": ["s1", "s2"] },
+			{ "f-b": [] },
+			"s4", "s3",
+		]);
+		// Unset session at root leads set ones regardless of activity.
+		const mixed: SourceOrganization = { version: 1, folders: [], placements: { s4: { folderId: null, order: 1 }, s2: { folderId: null } } };
+		const list = [s("s3", "Recent", 9), s("s2", "Recent", 5), s("s4", "Recent old", 2)];
+		assert.deepEqual(shape(buildSessionTree(list, mixed, { query: "" })), ["s3", "s2", "s4"], "unset keeps activity order and leads set items");
+		// Search ignores manual order, keeping score ranking.
+		const searched = buildSessionTree(list, { version: 1, folders: [], placements: { s4: { folderId: null, order: 0 }, s3: { folderId: null, order: 1 }, s2: { folderId: null } } }, { query: "recent" });
+		assert.deepEqual(shape(searched), ["s3", "s2", "s4"]);
+	});
+
 	it("flatten hides closed folders' contents; the walk order is the visible session rows", () => {
 		const tree = buildSessionTree(sessions, organization, { query: "" });
 		const closed = flattenSessionTree(tree, () => false).flatMap((r) => r.type === "session" ? [r.session.id] : []);
