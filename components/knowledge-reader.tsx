@@ -119,7 +119,7 @@ export function KnowledgeReader({ graph, initialId, close, plan }: {
           </select>
           <div className="overflow-y-auto">{matches.map(n => <button key={n.id} disabled={editing} aria-current={node?.id === n.id} onClick={() => select(n.id)} className="block w-full rounded-lg px-3 py-2.5 text-left break-words hover:bg-muted aria-current:bg-accent">{n.name}</button>)}</div>
         </aside>
-        <article key={node?.id} className="min-w-0 space-y-5 overflow-y-auto p-6 break-words">
+        <article key={node?.id} className="min-w-0 space-y-5 overflow-y-auto p-6 break-words [&_.lh-prose]:h-auto">
           {error && <p role="alert" className="text-destructive">{error}</p>}
           {!node ? <p>没有匹配的知识点，试试其他关键词或来源。</p> : <>
             <p className="text-xs text-muted-foreground">{topics.get(node.id)} {study?.kind && ` / ${study.kind}`}</p>

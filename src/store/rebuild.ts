@@ -54,18 +54,21 @@ export function recoverSwap() {
   const before = read<Image>('pending');
   if (before) { restore(before); fs.unlinkSync(file('pending')); }
 }
+// Positions are view-only layout state the graph re-settles and persists after a
+// swap; rollback eligibility must ignore them so the entry survives that save.
+function contentDigest(image:Image) { return digest({...image, positions:{}}); }
 export function install(image:Image, source:string) {
   const before = snapshot();
   save('pending',before);
   try {
     restore(image);
     if (digest(snapshot()) !== digest(image)) throw Error('Read-back mismatch');
-    save('previous',{source,after:digest(image),before});
+    save('previous',{source,after:contentDigest(image),before});
     fs.unlinkSync(file('pending'));
   } catch (e) { recoverSwap(); throw e; }
 }
 export function previous(source:string, current:Image) {
   const data = read<{source:string;after:string;before:Image}>('previous');
-  return data?.source === source && data.after === digest(current) ? data.before : undefined;
+  return data?.source === source && (data.after === contentDigest(current) || data.after === digest(current)) ? data.before : undefined;
 }
 
