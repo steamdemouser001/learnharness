@@ -55,7 +55,8 @@ export function recoverSwap() {
   if (before) { restore(before); fs.unlinkSync(file('pending')); }
 }
 // Positions are view-only layout state the graph re-settles and persists after a
-// swap; rollback eligibility must ignore them so the entry survives that save.
+// swap, and sessions keep changing as the learner works; rollback eligibility
+// only depends on the graph content matching the swapped-in version.
 function contentDigest(image:Image) { return digest({...image, positions:{}}); }
 export function install(image:Image, source:string) {
   const before = snapshot();
@@ -67,8 +68,8 @@ export function install(image:Image, source:string) {
     fs.unlinkSync(file('pending'));
   } catch (e) { recoverSwap(); throw e; }
 }
-export function previous(source:string, current:Image) {
+export function previous(current:Image) {
   const data = read<{source:string;after:string;before:Image}>('previous');
-  return data?.source === source && (data.after === contentDigest(current) || data.after === digest(current)) ? data.before : undefined;
+  return data && (data.after === contentDigest(current) || data.after === digest(current)) ? data.before : undefined;
 }
 

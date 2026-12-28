@@ -85,13 +85,13 @@ export function rebuildStatus() {
   return { ...task, total:rows.length, done:rows.filter(r=>!r.uncoveredCount).length, tokens,batches,estimate,
     legacy:nodes.filter(n=>!n.provenance.some(p=>p.study)).length, files:stores.graphStore.readSources().length,
     count:active?new Set(active.image.nodes.map(n=>n.id)).size:0,ready,resume:!!active,stale:!!d&&!active,
-    rollback:!!disk.previous(state.source,state.image) };
+    rollback:!!disk.previous(state.image) };
 }
 export function rebuildAction(action:string) {
   if (task.running) { if(action==='stop') task.stop=true; else return false; return true; }
   const state=input();
   if (action==='rollback') {
-    const old=disk.previous(state.source,state.image);
+    const old=disk.previous(state.image);
     if (!old) return false;
     disk.install(old,state.source);disk.discard();task.message='已切换到上一版。';return true;
   }

@@ -19,10 +19,10 @@ test('staging checkpoints survive restart, swap is verified, rollback refuses ch
   assert.deepEqual(db.draft(),d);
   db.install(d.image,'source');
   assert.deepEqual(db.snapshot(),d.image);
-  assert.equal(db.previous('other',d.image),undefined);
-  assert.equal(db.previous('source',image),undefined);
-  assert.deepEqual(db.previous('source',{...structuredClone(d.image),positions:{N:{x:9,y:9}}}),image);
-  db.install(db.previous('source',d.image)!,'source');
+  assert.deepEqual(db.previous(d.image),image);
+  assert.equal(db.previous(image),undefined);
+  assert.deepEqual(db.previous({...structuredClone(d.image),positions:{N:{x:9,y:9}}}),image);
+  db.install(db.previous(d.image)!,'source');
   assert.deepEqual(db.snapshot(),image);
   fs.writeFileSync(path.join(tmp,'graph-rebuild','pending.json'),JSON.stringify(d.image));
   db.recoverSwap();assert.deepEqual(db.snapshot(),d.image);
