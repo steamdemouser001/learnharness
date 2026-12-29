@@ -33,7 +33,9 @@ import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPlug
 import { readPluginProblemSnapshot, readPluginProblemSubmission, pluginProblemById } from "./plugin-problems.ts";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { QuestionAnswerData, QuestionKind } from "./question-core.ts";
+import { blankPlaceholdersToGaps } from "./question-core.ts";
 import { answeredOptionLetters, answerForPresentation } from "./answer-presentation.ts";
+import { parseQuizInput } from "./tool-parts.ts";
 
 /** The practice join context (owner-approved, 2026-10-06 export round):
  *  practice tool RESULTS are acks — the statement, outcome, and verdict
@@ -95,7 +97,7 @@ function quotedMarkdown(text: string, preserveTabStops = false): string {
 }
 
 function questionBody(question: unknown, learnerRecord: boolean): BodyLine[] {
-	const text = typeof question === "string" && question ? question : "(no question text)";
+	const text = typeof question === "string" && question ? blankPlaceholdersToGaps(question) : "(no question text)";
 	if (learnerRecord) {
 		const firstLine = text.split(/\r\n?|\n/).find(line => /[^ \t]/.test(line)) ?? "";
 		// A leading fence needs its own line. Backtick fence info cannot contain backticks.
@@ -264,6 +266,23 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 			? answerForPresentation({ ...out, kind, options: savedOptions(out) }, input) : undefined;
 		const body = questionBody(presented?.questionText ?? out?.questionText, learnerRecord);
 		if (learnerRecord && isChoice) body.push(...optionBody(out, "quiz", input, presented));
+		const blankResults = Array.isArray(out?.blanks)
+			? out.blanks.filter((blank): blank is { given: string; correct: boolean } =>
+				!!blank && typeof blank === "object" && typeof blank.given === "string" && typeof blank.correct === "boolean")
+			: [];
+		if (learnerRecord && isChoice && !out?.dismissed && !out?.dontKnow && blankResults.length > 0) {
+			const accepted = parseQuizInput(input)?.blanks;
+			body.push(
+				"**Blanks:**",
+				blankResults
+					.map((blank, index) => {
+						const expected = accepted?.[index]?.accept?.[0];
+						const mark = blank.correct ? "correct" : expected ? `incorrect — accepted: ${expected}` : "incorrect";
+						return `${index + 1}. "${blank.given}" *(${mark})*`;
+					})
+					.join("\n"),
+			);
+		}
 		if (out?.dismissed === true) body.push("The learner skipped this check.");
 		else if (out?.dontKnow === true) body.push("The learner did not know.");
 		else if (out?.correct === true) body.push("The learner answered correctly.");

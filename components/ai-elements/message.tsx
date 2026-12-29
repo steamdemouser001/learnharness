@@ -32,6 +32,7 @@ import remarkBreaks from "remark-breaks";
 import {
   defaultRehypePlugins,
   Streamdown,
+  type AllowedTags,
   type PluginConfig,
   type StreamdownProps,
 } from "streamdown";
@@ -388,21 +389,54 @@ export const streamdownRemend = {
 // after sanitize/harden (its class survives) and before rehype-katex, which
 // Streamdown appends after the list.
 const [hardenPlugin, hardenOptions] = defaultRehypePlugins.harden as [unknown, Record<string, unknown>];
+const [sanitizePlugin, sanitizeSchema] = defaultRehypePlugins.sanitize as [
+  unknown,
+  { tagNames?: string[]; attributes?: Record<string, unknown> },
+];
+const hardenedRehype = {
+  ...defaultRehypePlugins,
+  harden: [hardenPlugin, { ...hardenOptions, allowedImagePrefixes: [] }],
+};
 export const streamdownRehypePlugins = [
-  ...Object.values({
-    ...defaultRehypePlugins,
-    harden: [hardenPlugin, { ...hardenOptions, allowedImagePrefixes: [] }],
-  }),
+  ...Object.values(hardenedRehype),
   rehypeGluePunctuation,
 ] as NonNullable<StreamdownProps["rehypePlugins"]>;
 
+/** The standard hardened chain plus extra inline tags allowed through the
+ *  sanitizer (the blank-question inputs render through this map). Callers
+ *  must pass a stable `allowedTags` object: plugin identity drives re-renders. */
+export function rehypePluginsWithAllowedTags(allowedTags: AllowedTags) {
+  const names = Object.keys(allowedTags);
+  const existing = sanitizeSchema.tagNames ?? [];
+  const schema = {
+    ...sanitizeSchema,
+    tagNames: [...existing, ...names.filter((name) => !existing.includes(name))],
+    attributes: { ...(sanitizeSchema.attributes ?? {}), ...allowedTags },
+  };
+  return [
+    ...Object.values({
+      ...defaultRehypePlugins,
+      sanitize: [sanitizePlugin, schema],
+      harden: [hardenPlugin, { ...hardenOptions, allowedImagePrefixes: [] }],
+    }),
+    rehypeGluePunctuation,
+  ] as NonNullable<StreamdownProps["rehypePlugins"]>;
+}
+
 export const MessageResponse = memo(
-  ({ className, children, streaming = false, mode, parseIncompleteMarkdown, ...props }: MessageResponseProps) => {
+  ({ className, children, streaming = false, mode, parseIncompleteMarkdown, allowedTags, ...props }: MessageResponseProps) => {
     const renderMode = mode ?? (streaming || props.isAnimating ? "streaming" : "static");
     const repair = parseIncompleteMarkdown ?? (renderMode === "streaming");
     // Streamdown's memo compares mode, but not parseIncompleteMarkdown.
     // Explicit repair overrides can change even with identical text/mode.
     const repairKey = parseIncompleteMarkdown === undefined ? "default" : String(parseIncompleteMarkdown);
+    // MessageResponse passes its own rehype chain, so Streamdown's internal
+    // allowedTags handling never runs — merge the extra tags into the
+    // sanitize schema here instead.
+    const rehypePlugins = useMemo(
+      () => (allowedTags ? rehypePluginsWithAllowedTags(allowedTags) : streamdownRehypePlugins),
+      [allowedTags]
+    );
     // Legacy backslash delimiters are converted in a single linear scan;
     // native dollar math passes through to Streamdown unchanged. Incomplete
     // legacy spans are left for a later render when their closer arrives.
@@ -422,7 +456,7 @@ export const MessageResponse = memo(
         )}
         components={mdComponents}
         plugins={streamdownPlugins}
-        rehypePlugins={streamdownRehypePlugins}
+        rehypePlugins={rehypePlugins}
         remend={streamdownRemend}
         mode={renderMode}
         parseIncompleteMarkdown={repair}

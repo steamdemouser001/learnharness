@@ -156,21 +156,37 @@ export const quizExampleBody = {
 	correctAnswer: "a",
 };
 
+/** The canonical fill-in-the-blank example body: placeholders are plain
+ *  text outside math, every blank has its accepted answers, and the
+ *  explanation is committed before the blanks. Exported for the
+ *  description pins. */
+export const quizBlankExampleBody = {
+	question: "The derivative of $\\sin(2x)$ with respect to $x$ is {{1}}, and its value at $x=0$ is {{2}}.",
+	explanation:
+		"Apply the chain rule: the outer derivative is $\\cos(2x)$ and the inner derivative is $2$, so the result is $2\\cos(2x)$; at $x=0$ this is $2$.",
+	blanks: [
+		{ accept: ["2cos(2x)", "2 cos(2x)"] },
+		{ accept: ["2"] },
+	],
+};
+
 /** The quiz mechanics every variant shares; `delta` appends the variant's
  *  own fields (its NAME among them — the probe-phase tools self-reference
  *  as probe/recall, owner 2026-10-09). All mechanics, zero doctrine — plus
- *  the one sanctioned example (above). */
+ *  the sanctioned examples (above). */
 function quizDescription(delta: { name: "quiz" | "probe"; nodeId: boolean; types: boolean }): string {
 	const base =
 		"Ask the learner a GRADED question with a known correct answer, then instantly grade and give feedback. " +
 		"Unlike ask_user_question (which collects preferences/decisions with no right answer), " +
 		delta.name +
-		" always has a " +
-		"correct answer supplied by you, marks the learner's selection right/wrong, reveals the correct answer, and " +
-		"can show an explanation. Options-only: single-select or multi-select, plus an automatic 'I don't know' " +
-		"choice so the learner can signal a genuine gap instead of guessing. An always-present optional thinking " +
-		"field lets the learner attach his reasoning to ANY answer; it reaches you only when non-empty. " +
-		"No free-text answers — for non-graded questions use ask_user_question instead. " +
+		" always has a correct answer supplied by you, marks the learner's answer right/wrong, reveals the correct answer, and " +
+		"shows an explanation. Two answer shapes: multiple choice (options, 2 or more; single-select or multi-select; " +
+		"correctAnswer names the option value or values) or fill-in-the-blank (the question marks each gap with " +
+		"{{1}}, {{2}}, … in order; blanks lists one { accept: [...] } entry per gap with every answer you would accept, " +
+		"and options/correctAnswer are omitted — the learner types into each gap and each is graded immediately). " +
+		"Both add an automatic 'I don't know' choice so the learner can signal a genuine gap instead of guessing. " +
+		"An always-present optional thinking field lets the learner attach his reasoning to ANY answer; it reaches " +
+		"you only when non-empty. There is no other free-text answer mode — for non-graded questions use ask_user_question instead. " +
 		optionLetterDescription + " " +
 		(delta.types
 			? "Every call declares `type` — the question's role in the teaching cycle; the field's own description says when each kind fires. "
@@ -182,12 +198,16 @@ function quizDescription(delta: { name: "quiz" | "probe"; nodeId: boolean; types
 	// (type, nodeId — the 2026-10-09 drop-order ruling); the probe example
 	// carries no phase metadata at all, exactly like the probe schema.
 	const example = delta.nodeId ? { type: "check" as const, nodeId: "chain-rule", ...quizExampleBody } : quizExampleBody;
+	const blankExample = delta.nodeId ? { type: "check" as const, nodeId: "chain-rule", ...quizBlankExampleBody } : quizBlankExampleBody;
 	return (
 		base +
 		"\nExample arguments — copy the escaping exactly: inside JSON strings a LaTeX backslash is \\\\ and a newline is \\n.\n```json\n" +
 		JSON.stringify(example, null, 2) +
 		"\n```" +
-		(delta.nodeId ? " The example's nodeId is illustrative — copy an exact id from this session's plan_init." : "")
+		(delta.nodeId ? " The example's nodeId is illustrative — copy an exact id from this session's plan_init." : "") +
+		"\nFill-in-the-blank example (each {{n}} placeholder answers blanks[n-1]; omit options and correctAnswer):\n```json\n" +
+		JSON.stringify(blankExample, null, 2) +
+		"\n```"
 	);
 }
 

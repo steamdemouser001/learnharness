@@ -35,6 +35,7 @@ export interface PluginBuiltinSubmissionAnswer {
 	readonly values?: readonly string[];
 	readonly other?: string;
 	readonly text?: string;
+	readonly blanks?: readonly string[];
 	readonly confidence?: number;
 	readonly images: readonly Readonly<ImageContent>[];
 }
@@ -145,9 +146,10 @@ export function preparePluginProblemSubmissionImages(value: unknown): PluginProb
 }
 function builtinAnswer(value: unknown): PluginBuiltinSubmissionAnswer {
 	const item = object(value);
-	keys(item, ["dontKnow", "values", "other", "text", "confidence", "images"], ["images"]);
+	keys(item, ["dontKnow", "values", "other", "text", "blanks", "confidence", "images"], ["images"]);
 	if (Object.hasOwn(item, "dontKnow") && typeof item.dontKnow !== "boolean") throw new Error("dontKnow must be boolean");
 	if (Object.hasOwn(item, "values") && (!Array.isArray(item.values) || item.values.some(value => typeof value !== "string"))) throw new Error("Answer values must be strings");
+	if (Object.hasOwn(item, "blanks") && (!Array.isArray(item.blanks) || item.blanks.some(value => typeof value !== "string"))) throw new Error("Answer blanks must be strings");
 	for (const key of ["other", "text"] as const) if (Object.hasOwn(item, key) && typeof item[key] !== "string") throw new Error(`Answer ${key} must be a string`);
 	if (Object.hasOwn(item, "confidence") && (typeof item.confidence !== "number" || !Number.isFinite(item.confidence))) throw new Error("Answer confidence must be finite");
 	return { ...item, images: imageList(item.images) } as unknown as PluginBuiltinSubmissionAnswer;
@@ -176,10 +178,18 @@ export function preparePluginSubmission(input: unknown, target: PluginSubmission
 /** Validate raw fields against the private rendered question; buildAnswer remains the only grader. */
 export function validatePluginBuiltinSubmissionAnswer(question: QuestionData, answer: PluginBuiltinSubmissionAnswer): AnswerRequest {
 	const raw = builtinAnswer(object(clonePluginQuestionJson(answer)));
-	const values = raw.values ?? [], other = raw.other?.trim() ?? "", text = raw.text?.trim() ?? "";
+	const values = raw.values ?? [], other = raw.other?.trim() ?? "", text = raw.text?.trim() ?? "", blanks = raw.blanks ?? [];
 	if (new Set(values).size !== values.length || values.some(value => !question.options.some(option => option.value === value))) throw new Error("Answer contains duplicate or unknown option values");
 	if (raw.confidence !== undefined && question.kind !== "quiz") throw new Error("Confidence is only applicable to quiz answers");
-	if (question.mode === "text") {
+	if (question.mode !== "blanks" && blanks.length) throw new Error("Blank answers are only applicable to fill-in-the-blank questions");
+	if (question.mode === "blanks") {
+		if (values.length || other || text) throw new Error("Selection and text fields are not applicable to fill-in-the-blank answers");
+		if (raw.dontKnow === true) {
+			if (blanks.length) throw new Error("dontKnow cannot be combined with blank answers");
+		} else if (blanks.length !== (question.blanks?.length ?? 0)) {
+			throw new Error("Every blank requires an answer");
+		}
+	} else if (question.mode === "text") {
 		if (values.length || other || raw.dontKnow === true) throw new Error("Selection fields are not applicable to text answers");
 		if (!text && !raw.images.length) throw new Error("Answer text or answer images are required");
 	} else {
@@ -195,6 +205,7 @@ export function validatePluginBuiltinSubmissionAnswer(question: QuestionData, an
 		...(raw.values !== undefined ? { values: [...raw.values] } : {}),
 		...(raw.other !== undefined ? { other: raw.other } : {}),
 		...(raw.text !== undefined ? { text: raw.text } : {}),
+		...(raw.blanks !== undefined ? { blanks: [...raw.blanks] } : {}),
 		...(raw.confidence !== undefined ? { confidence: raw.confidence } : {}),
 	};
 }

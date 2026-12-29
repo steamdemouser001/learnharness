@@ -43,7 +43,7 @@ import { randomHex } from "./random-id.ts";
 import { citationsToReadableText, collectCitations } from "./citations.ts";
 import { messageMarkdown } from "./session-markdown.ts";
 import { answeredOptionLetters } from "./answer-presentation.ts";
-import { displayedOptionLetter, questionDisplayOptions, type QuestionAnswerData } from "./question-core.ts";
+import { blankPlaceholdersToGaps, displayedOptionLetter, questionDisplayOptions, type QuestionAnswerData } from "./question-core.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, pluginQuestionNeedsReveal } from "./plugin-questions.ts";
@@ -365,7 +365,7 @@ function answeredQuestionMarkdown(result: ToolResultMessage, input: Record<strin
 	if (typeof answer.readingThinking === "string" && answer.readingThinking.trim()) {
 		lines.push(`*The learner's notes while reading, before this question:* ${answer.readingThinking.trim()}`);
 	}
-	lines.push(`**Q:** ${answer.questionText}`);
+	lines.push(`**Q:** ${blankPlaceholdersToGaps(answer.questionText)}`);
 	const details = typeof input?.details === "string" ? input.details.trim() : "";
 	if (details) lines.push(details);
 	if (answer.dismissed) {
@@ -388,6 +388,13 @@ function answeredQuestionMarkdown(result: ToolResultMessage, input: Record<strin
 		);
 	}
 	if (answer.other) lines.push(`The learner wrote their own option: "${answer.other}"`);
+	if (Array.isArray(answer.blanks) && answer.blanks.length > 0) {
+		lines.push(
+			answer.blanks
+				.map((blank, index) => `${index + 1}. "${blank.given}" — ${blank.correct ? "correct" : "incorrect"}`)
+				.join("\n"),
+		);
+	}
 	if (answer.text) lines.push(`The learner answered: "${answer.text}"`);
 	if (answer.dontKnow) lines.push("The learner answered \"I don't know\".");
 	if (isQuiz && !answer.dontKnow && typeof answer.correct === "boolean") {
@@ -407,14 +414,14 @@ function openQuestionMarkdown(tool: string, input: unknown, toolCallId: string, 
 	const args = input as Record<string, unknown>;
 	const question = typeof args.question === "string" ? args.question.trim() : "";
 	if (!question) return null;
-	const lines = [blocked ? "### UNAVAILABLE question — native continuation is unavailable (its answer key is hidden from you)" : "### OPEN question — the learner has not answered it yet (its answer key is hidden from you)", `**Q:** ${question}`];
+	const lines = [blocked ? "### UNAVAILABLE question — native continuation is unavailable (its answer key is hidden from you)" : "### OPEN question — the learner has not answered it yet (its answer key is hidden from you)", `**Q:** ${blankPlaceholdersToGaps(question)}`];
 	const details = typeof args.details === "string" ? args.details.trim() : "";
 	if (details) lines.push(details);
 	if (tool !== "explain" && tool !== "recall") {
 		// Saved calls can contain encoded fields (e.g. multiSelect: "true").
 		// Interpret the options and selection mode exactly as the dock does.
 		const parsed = parseQuestionInput(tool, input);
-		if (parsed && "options" in parsed) {
+		if (parsed && "options" in parsed && parsed.options?.length) {
 			const { options, optionOrder } = questionDisplayOptions(parsed.options, toolQuestionKind(tool), parsed.multiSelect === true, toolCallId);
 			if (options.length > 0) lines.push(options.map((o, index) => {
 				const letter = displayedOptionLetter(optionOrder, index + 1);

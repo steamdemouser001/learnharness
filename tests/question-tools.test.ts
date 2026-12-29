@@ -21,6 +21,7 @@ import {
 	createTeacherTools,
 	probeQuizTool,
 	probeExplainTool,
+	quizBlankExampleBody,
 	quizExampleBody,
 	teachExplainToolFor,
 	teachQuizToolFor,
@@ -224,6 +225,15 @@ describe("quiz tool descriptions carry the complete, phase-correct example", () 
 		assert.equal(Value.Check(probeQuizInputSchema, quizExampleBody), true);
 		const teachExample = { type: "check", nodeId: "chain-rule", ...quizExampleBody };
 		assert.equal(Value.Check(quizInputObject, teachExample), true);
+	});
+
+	it("the fill-in-the-blank example is schema-valid, authoring-clean, and rides both descriptions", () => {
+		assert.deepEqual(quizInputProblems(quizBlankExampleBody), []);
+		assert.equal(Value.Check(probeQuizInputSchema, quizBlankExampleBody), true);
+		assert.equal(Value.Check(quizInputObject, { type: "check", nodeId: "chain-rule", ...quizBlankExampleBody }), true);
+		assert.ok(probeQuizTool.description.includes(JSON.stringify(quizBlankExampleBody, null, 2)));
+		const teach = teachQuizToolFor({ chatId: newChat("Teacher: blank example"), chatStore }).description;
+		assert.ok(teach.includes(JSON.stringify({ type: "check", nodeId: "chain-rule", ...quizBlankExampleBody }, null, 2)));
 	});
 
 	it("probe: the serialized body rides the description with correct JSON escaping, no phase metadata", () => {

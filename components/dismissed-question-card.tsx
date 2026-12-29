@@ -7,7 +7,7 @@ import { TranscriptChevron, TranscriptSummary } from "@/components/transcript-en
 import { StatusBadge } from "@/components/ui/status-badge";
 import { questionCardLabel } from "@/components/question-dock";
 import {
-	displayedOptionLetter, normalizeOptions, parseAskInput, parseExplainInput, parseQuizInput, questionDisplayOptions,
+	blankPlaceholdersToGaps, displayedOptionLetter, normalizeOptions, parseAskInput, parseExplainInput, parseQuizInput, questionDisplayOptions,
 	type QuestionAnswerData,
 } from "@/src/core";
 
@@ -59,9 +59,10 @@ export function DismissedNativeQuestionCard({ answer, input, toolCallId, toolNam
 	const options = displayed.options.length > 0
 		? displayed.options.map(({ label, description }, i) => ({ label, description, letter: displayedOptionLetter(displayed.optionOrder, i + 1) }))
 		: answer.options?.map(({ label, index }) => ({ label, letter: displayedOptionLetter(answer.optionOrder, index) }));
+	const question = source?.question ?? answer.questionText;
 	return <DismissedQuestionCard
 		label={questionCardLabel(answer.tool ?? toolName, answer.kind, answer.questionType ?? quiz?.type ?? explain?.type)}
-		question={source?.question ?? answer.questionText}
+		question={quiz?.blanks?.length ? blankPlaceholdersToGaps(question) : question}
 		details={source?.details}
 		options={options}
 		explanation={quiz?.explanation ?? answer.explanation}

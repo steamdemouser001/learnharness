@@ -1,7 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useReducer, useState } from "react";
-import { XIcon } from "lucide-react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { ImagePlusIcon, XIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { claimClipboardImages, ClipboardImageDraft, type ClipboardImage } from "./clipboard-images";
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -30,11 +31,17 @@ export function useLearnerImageClipboard(enabled: boolean, owner?: ClipboardImag
 		};
 	};
 	return {
+		enabled,
 		images: hidden?.draft === draft ? draft.images.filter(image => !hidden.ids.has(image.id)) : draft.images,
 		notice: draft.notice,
 		capture: () => captureFrom(draft),
 		captureFrom,
 		remove: (id: number) => { draft.remove(new Set([id])); onRemove?.(); refresh(); },
+		addFiles(files: readonly File[]) {
+			if (!enabled || files.length === 0) return;
+			draft.add(files);
+			refresh();
+		},
 		onPasteImages(event: ClipboardEvent) {
 			if (enabled && isInteractionScopeEligible(event.currentTarget as HTMLElement, controller)) {
 				claimClipboardImages(event, files => { draft.add(files); refresh(); });
@@ -66,6 +73,40 @@ function ClipboardThumbnail({ image, label, remove }: { image: ClipboardImage; l
 }
 
 export type LearnerImageClipboard = ReturnType<typeof useLearnerImageClipboard>;
+
+/** Click-to-upload twin of clipboard paste: picks image files (same limits
+ *  and preview strip as pasted images). Desktop and browser both work —
+ *  picked files stay in memory and are encoded into the submission body. */
+export function PickImagesButton({ clipboard, disabled = false, className }: { clipboard: LearnerImageClipboard; disabled?: boolean; className?: string }) {
+	const inputRef = useRef<HTMLInputElement>(null);
+	const inactive = disabled || !clipboard.enabled;
+	return <>
+		<input
+			ref={inputRef}
+			type="file"
+			accept="image/png,image/jpeg,image/webp,image/gif"
+			multiple
+			hidden
+			data-testid="pick-images-input"
+			onChange={(event) => {
+				const files = Array.from(event.currentTarget.files ?? []);
+				if (files.length > 0) clipboard.addFiles(files);
+				event.currentTarget.value = "";
+			}}
+		/>
+		<button
+			type="button"
+			data-testid="pick-images-button"
+			aria-label="Add image"
+			title="Add image"
+			disabled={inactive}
+			onClick={() => inputRef.current?.click()}
+			className={cn("flex size-8 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40", className)}
+		>
+			<ImagePlusIcon className="size-4" aria-hidden="true" />
+		</button>
+	</>;
+}
 
 export function LearnerImageStrip({ clipboard }: { clipboard: LearnerImageClipboard }) {
 	return <>

@@ -10,6 +10,8 @@ import { DismissedNativeQuestionCard } from "@/components/dismissed-question-car
 import { QUESTION_NEUTRAL_STATUS_COLOR, QUESTION_TRANSCRIPT_CARD, QuestionDisclosure, QuestionTranscriptPrompt } from "@/components/question-transcript-presentation";
 import { PathText } from "@/components/file-path-chip";
 import { ToolContentResponse } from "@/components/ai-elements/message";
+import { BlankQuestion } from "@/components/blank-question";
+import { cn } from "@/lib/utils";
 import type { QuestionAnswerData } from "@/src/core";
 import { answeredOptionLetters, answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core";
 import { useAppearance } from "@/components/settings/appearance";
@@ -50,6 +52,7 @@ export function AnsweredCard(props: AnsweredCardProps) {
 function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCardProps) {
 	const answer = answerForPresentation(savedAnswer, input);
 	const optionLetters = answeredOptionLetters(savedAnswer, input);
+	const quizInput = answer.kind === "quiz" ? parseQuizInput(input) : undefined;
 
 	// ADAPT QUESTION LAYOUT on the record (owner, session-appearance-layout):
 	// an answered question gets two columns exactly when its question card
@@ -97,7 +100,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 	const request: QuestionLayoutRequest | null = adaptable && near && cardInner > 0
 		? { available: cardInner, base: geometry.base, floor: geometry.floor, key: fontKey }
 		: null;
-	const multiSelect = (answer.kind === "quiz" ? parseQuizInput(input)?.multiSelect : parseAskInput(input)?.multiSelect) ?? false;
+	const multiSelect = (quizInput?.multiSelect ?? (answer.kind === "ask" ? parseAskInput(input)?.multiSelect : undefined)) ?? false;
 	const label = questionCardLabel(answer.tool, answer.kind, answer.questionType);
 	const layout = useQuestionLayout({
 		cacheId: `answered|${toolCallId ?? ""}`,
@@ -140,9 +143,15 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 	// snapshot (what the model sees, compactAnswerForModel) is untouched;
 	// any parse failure or absent input renders exactly the older card.
 	const askInput = answer.kind === "ask" ? parseAskInput(input) : undefined;
-	const parsedDetails = askInput?.details ?? (answer.kind === "quiz" ? parseQuizInput(input)?.details : undefined);
+	const parsedDetails = askInput?.details ?? quizInput?.details;
 	const descByIndex = new Map((askInput?.options ?? []).map((o, i) => [i + 1, o.description]));
 	const freeForm = !isQuiz && !askInput?.options?.length && !answer.options?.length && !answer.other;
+	const blankQuestion = answer.kind === "quiz" && ((answer.blanks?.length ?? 0) > 0 || (quizInput?.blanks?.length ?? 0) > 0);
+	const blankState = {
+		values: answer.blanks?.map((blank) => blank.given) ?? [],
+		results: answer.blanks?.map((blank) => blank.correct),
+		editable: false,
+	};
 
 	return (
 		// The card's own padding is the bottom rhythm when the in-card
@@ -173,7 +182,20 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 						<StatusBadge text="incorrect" color="var(--lh-error)" />
 					))}
 			</div>
-			<QuestionTranscriptPrompt question={answer.questionText} details={parsedDetails} questionRef={questionTextRef} detailsRef={detailsRef} />
+			{blankQuestion ? (
+				<>
+					<div ref={questionTextRef} className="mb-3 font-medium">
+						<BlankQuestion question={answer.questionText} state={blankState} />
+					</div>
+					{parsedDetails && (
+						<div ref={detailsRef} className="mb-3 text-sm text-muted-foreground">
+							<ToolContentResponse>{parsedDetails}</ToolContentResponse>
+						</div>
+					)}
+				</>
+			) : (
+				<QuestionTranscriptPrompt question={answer.questionText} details={parsedDetails} questionRef={questionTextRef} detailsRef={detailsRef} />
+			)}
 			</div>
 			<div className={columns ? "flex min-w-0 flex-col justify-center" : "contents"}>
 
@@ -208,6 +230,34 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 							<span>“<PathText text={answer.other} />”</span>
 						</div>
 					)}
+				</div>
+			)}
+
+			{isQuiz && blankQuestion && (answer.blanks?.length ?? 0) > 0 && (
+				<div ref={optionsRef} data-testid="answered-blanks" className={ANSWERED_OPTION_LIST}>
+					{answer.blanks!.map((blank, i) => {
+						const canonical = quizInput?.blanks?.[i]?.accept?.[0];
+						return (
+							<div
+								key={i}
+								data-testid="answered-blank"
+								data-correct={String(blank.correct)}
+								className={cn(
+									"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm",
+									blank.correct ? "border-success/40" : "border-error/40",
+								)}
+							>
+								<span className="shrink-0 font-mono text-xs text-muted-foreground">{i + 1}</span>
+								<span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+									{blank.given || <em className="text-muted-foreground">(empty)</em>}
+								</span>
+								{!blank.correct && canonical && <span className="min-w-0 shrink text-xs text-muted-foreground">→ {canonical}</span>}
+								<span aria-hidden="true" className={cn("shrink-0 font-medium", blank.correct ? "text-success" : "text-error")}>
+									{blank.correct ? "✓" : "✗"}
+								</span>
+							</div>
+						);
+					})}
 				</div>
 			)}
 

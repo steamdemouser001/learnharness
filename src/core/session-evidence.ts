@@ -232,8 +232,11 @@ function questionEvidence(call: CallOccurrence): { pose: SessionEvidenceEvent; a
 	if (saved.dismissed === true) return { pose, answer: { ...answer, dismissed: true } };
 	const mapping = obj(saved.optionOrder);
 	const order = mapping && Object.values(mapping).every(value => int(value) !== undefined) ? mapping as OptionOrder : undefined;
+	const savedBlanks = Array.isArray(saved.blanks)
+		? saved.blanks.map((entry, index) => ({ label: text(obj(entry)?.given) ?? "(blank)", index: index + 1 }))
+		: [];
 	const fields = {
-		text: text(saved.text), choices: renderedOptions(saved.answers, order), otherText: text(saved.other),
+		text: text(saved.text), choices: savedBlanks.length > 0 ? savedBlanks : renderedOptions(saved.answers, order), otherText: text(saved.other),
 		thinking: text(saved.thinking ?? saved.note), readingThinking: text(saved.readingThinking),
 		dontKnow: bool(saved.dontKnow), correct: expected === "quiz" && saved.dontKnow !== true ? bool(saved.correct) : undefined,
 		dismissed: bool(saved.dismissed), confidence: expected === "quiz" && saved.dontKnow !== true ? int(saved.confidence) : undefined,

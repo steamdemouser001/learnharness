@@ -11,7 +11,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { afterPathInputComposition, isPathInputComposing, PathInput } from "@/components/path-input";
 import { restoreSubmittedText, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
-import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import { LearnerImageStrip, PickImagesButton, useLearnerImageClipboard } from "./learner-image-clipboard";
 import { cn } from "@/lib/utils";
 
 /**
@@ -216,15 +216,18 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 					<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
 						{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
 					</span>
-					<Button
-						type="button"
-						data-testid="practice-send"
-						disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
-						onClick={() => submit()}
-						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
-					>
-						{customInput ? "Submit" : "Submit thinking"}
-					</Button>
+					<div className="ml-auto flex items-center gap-1.5">
+						{!customInput && <PickImagesButton clipboard={clipboard} disabled={compactionRunning || preparing} />}
+						<Button
+							type="button"
+							data-testid="practice-send"
+							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
+							onClick={() => submit()}
+							className="h-9 rounded-[6px] px-3.5 text-sm font-medium"
+						>
+							{customInput ? "Submit" : "Submit thinking"}
+						</Button>
+					</div>
 				</div>
 			</div>
 			</div>

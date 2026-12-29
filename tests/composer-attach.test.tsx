@@ -181,7 +181,8 @@ describe("composer attach button", () => {
 		const attach = html.indexOf('data-testid="attach-files"');
 		const send = html.indexOf('aria-label="Send"');
 		assert.ok(editor >= 0 && editor < attach && attach < send, "the paperclip follows the input and precedes Send");
-		assert.ok(html.includes('type="file"') && !html.includes("accept="), "any file type");
+		const attachInput = html.match(/<input[^>]*data-testid="attach-files-input"[^>]*>/)?.[0] ?? "";
+		assert.ok(attachInput.includes('type="file"') && !attachInput.includes("accept="), "any file type");
 	});
 
 	it("desktop: the button offers Files/Folder, and Files keeps multi-file any-type chips at the caret", async () => {

@@ -30,6 +30,13 @@ export interface QuizOption {
 	description?: string;
 }
 
+/** Fill-in-the-blank mode: one entry per `{{n}}` placeholder, in order.
+ *  Every accepted spelling/phrasing is listed in `accept`; the first is the
+ *  canonical answer shown after submission. */
+export interface QuizBlank {
+	accept: string[];
+}
+
 // ─── tool input schemas (the question contract) ─────────────────────────────
 // Parameter names mirror the prompt docs exactly — keep them in sync.
 
@@ -109,18 +116,68 @@ export function askOptionProblems(options: Array<{ label: string; value?: string
 	return optionProblems(options).problems;
 }
 
-/** The full quiz authoring contract: option sanity + correctAnswer must be
- *  gradeable. Empty result = a quiz the dock can arm and grade faithfully. */
-export function quizInputProblems(input: {
-	options: Array<{ label: string; value?: string }>;
-	correctAnswer: string | string[];
+function blankInputProblems(input: {
+	question?: string;
+	options?: unknown;
+	correctAnswer?: unknown;
 	multiSelect?: boolean;
+	blanks?: Array<{ accept: string[] }>;
 }): string[] {
-	const { problems, keys } = optionProblems(input.options);
+	const problems: string[] = [];
+	const blanks = input.blanks ?? [];
+	if (blanks.length === 0) {
+		problems.push("blanks must contain at least one blank.");
+		return problems;
+	}
+	if (input.options !== undefined) problems.push("blanks and options are mutually exclusive — omit options in fill-in-the-blank mode.");
+	if (input.correctAnswer !== undefined) {
+		problems.push("correctAnswer is for choice mode — omit it with blanks; each blank's accepted answers go in blanks[].accept.");
+	}
+	if (input.multiSelect === true) problems.push("multiSelect is only for choice mode — omit it in fill-in-the-blank mode.");
+	blanks.forEach((blank, i) => {
+		const accept = Array.isArray(blank?.accept) ? blank.accept : [];
+		if (accept.length === 0) problems.push(`blanks[${i}].accept is empty — give at least one accepted answer.`);
+		accept.forEach((value, j) => {
+			if (typeof value !== "string" || value.trim().length === 0) {
+				problems.push(`blanks[${i}].accept[${j}] is empty — every accepted answer must be a non-empty string.`);
+			}
+		});
+	});
+	const question = typeof input.question === "string" ? input.question : "";
+	const found = [...question.matchAll(/\{\{(\d+)\}\}/g)].map((match) => match[1]);
+	const expected = blanks.map((_, i) => String(i + 1));
+	if (found.length !== expected.length || found.some((value, i) => value !== expected[i])) {
+		problems.push(
+			`The question must mark each blank with {{1}} … {{${blanks.length}}} exactly once, in order — ` +
+				(found.length ? `found ${found.map((value) => `{{${value}}}`).join(", ")}.` : "found none."),
+		);
+	}
+	return problems;
+}
+
+/** The full quiz authoring contract: option sanity + correctAnswer must be
+ *  gradeable in choice mode; `blanks` + matching `{{n}}` placeholders in
+ *  fill-in-the-blank mode. Empty result = a quiz the dock can arm and grade
+ *  faithfully. */
+export function quizInputProblems(input: {
+	question?: string;
+	options?: Array<{ label: string; value?: string }>;
+	correctAnswer?: string | string[];
+	multiSelect?: boolean;
+	blanks?: Array<{ accept: string[] }>;
+}): string[] {
+	if (input.blanks !== undefined) return blankInputProblems(input);
+	const problems: string[] = [];
+	const options = Array.isArray(input.options) ? input.options : [];
+	if (options.length < 2) {
+		problems.push("options must list at least 2 answer options — or omit options and use blanks for fill-in-the-blank mode.");
+	}
+	const { problems: optionIssues, keys } = optionProblems(options);
+	problems.push(...optionIssues);
 
 	// Preserve exact option keys before trying copy-syntax cleanup — the
 	// same option-aware coercion runs at the display and grading seams.
-	const entries = coerceCorrectAnswer(input.correctAnswer, keys);
+	const entries = input.correctAnswer === undefined ? [] : coerceCorrectAnswer(input.correctAnswer, keys);
 	const unique = [...new Set(entries)];
 	if (unique.length === 0 || unique.some((v) => v.length === 0)) {
 		problems.push("correctAnswer is required — provide the value (or label) of the correct option(s).");
@@ -159,35 +216,62 @@ export function quizInputProblems(input: {
 // (All consumers read by key; the order is authoring guidance, nothing else.)
 export const quizInputBase = Type.Object({
 	question: Type.String({
-		description: "The single quiz question to ask.",
-	}),
-	options: Type.Array(Type.Object(quizOptionProps), {
-		minItems: 2,
 		description:
-			"REQUIRED. The answer options (2 or more) as a JSON ARRAY of option objects — never a " +
-			"JSON-encoded string. Options only — there is no free-text mode. " +
-			"Give each option a stable `value`; you reference the correct one by that value in correctAnswer. " +
-			"Never add your own 'I don't know' option — that choice is added for you.",
+			"The single quiz question to ask. Fill-in-the-blank mode: mark each gap with {{1}}, {{2}}, … in order, " +
+			"matching the blanks array; write the placeholders as plain text, never inside math or code.",
 	}),
+	options: Type.Optional(
+		Type.Array(Type.Object(quizOptionProps), {
+			minItems: 2,
+			description:
+				"Choice mode (omit in fill-in-the-blank mode): the answer options (2 or more) as a JSON ARRAY of option objects — " +
+				"never a JSON-encoded string. Give each option a stable `value`; you reference the correct one by that value in " +
+				"correctAnswer. Never add your own 'I don't know' option — that choice is added for you.",
+		}),
+	),
 	multiSelect: Type.Optional(
 		Type.Boolean({
-			description: "Set to true when more than one option is correct and the learner must select all of them.",
+			description:
+				"Choice mode only: set to true when more than one option is correct and the learner must select all of them.",
 		}),
 	),
 	explanation: Type.String({
 		description:
 			"REQUIRED. Explanation revealed AFTER the learner answers (shown whether they got it right or wrong). " +
-			"Use it to reinforce why the correct answer is correct. It is written BEFORE correctAnswer by design: " +
+			"Use it to reinforce why the correct answer is correct. It is written BEFORE correctAnswer/blanks by design: " +
 			"reason it out first, then commit the answer the reasoning supports.",
 	}),
-	correctAnswer: Type.Union([Type.String(), Type.Array(Type.String())], {
-		description:
-			"REQUIRED. The correct answer as the option value(s) — the `value` field of the option you intend. " +
-			'Single-select: a single string (e.g. "mercury"). Multi-select: an array of strings (e.g. ["belize", "niue"]); ' +
-			"the learner is only correct if their selection matches this set exactly. " +
-			"Always pass the value, not a position number — this is self-checking and prevents miscounting. " +
-			"A value that matches no option fails validation and the call is returned to you to fix.",
-	}),
+	blanks: Type.Optional(
+		Type.Array(
+			Type.Object({
+				accept: Type.Array(Type.String(), {
+					minItems: 1,
+					description:
+						"Every answer you would mark correct for this blank — the first is the standard answer shown to the " +
+						"learner after submission; add equivalent phrasings and spelling variants as alternates.",
+				}),
+			}),
+			{
+				minItems: 1,
+				description:
+					"Fill-in-the-blank mode: one entry per blank, in the order the question's {{1}}, {{2}}, … placeholders appear. " +
+					"When present, omit options, multiSelect and correctAnswer. The learner types into each blank and is graded " +
+					"immediately; answers are compared ignoring case, surrounding/repeated whitespace and full-width/half-width form.",
+			},
+		),
+	),
+	correctAnswer: Type.Optional(
+		Type.Union([Type.String(), Type.Array(Type.String())], {
+			description:
+				"Choice mode (REQUIRED unless blanks is used): the correct answer as the option value(s) — the `value` field of " +
+				"the option you intend. " +
+				'Single-select: a single string (e.g. "mercury"). Multi-select: an array of strings (e.g. ["belize", "niue"]); ' +
+				"the learner is only correct if their selection matches this set exactly. " +
+				"Always pass the value, not a position number — this is self-checking and prevents miscounting. " +
+				"Omit it in fill-in-the-blank mode. " +
+				"A value that matches no option fails validation and the call is returned to you to fix.",
+		}),
+	),
 	details: Type.Optional(
 		Type.String({ description: "Optional extra context or instructions shown under the question." }),
 	),
@@ -404,7 +488,7 @@ export interface OptionAnswer {
 
 export type QuestionKind = "quiz" | "ask" | "explain";
 export type SelectMode = "single-select" | "multi-select";
-export type QuestionMode = SelectMode | "text";
+export type QuestionMode = SelectMode | "text" | "blanks";
 
 /** Displayed letter → one-based position in the authored options array. */
 export type OptionOrder = Record<string, number>;
@@ -425,6 +509,8 @@ export interface QuestionData {
 	optionOrder?: OptionOrder;
 	// quiz only. NEVER send to the client before answering:
 	correctIndices?: number[];
+	// quiz fill-in-the-blank mode only. NEVER send to the client before answering:
+	blanks?: QuizBlank[];
 	// explain only. NEVER send to the client before answering:
 	committedAnswer?: string;
 	// quiz only (the MC "why"). NEVER send to the client before answering:
@@ -470,6 +556,8 @@ export interface QuestionAnswerData {
 	confidence?: number; // quiz only: the learner's stated probability (0-100, raw) that his selected answer is correct — never sent on "I don't know" (owner, 2026-10-01)
 	correct?: boolean; // quiz only
 	correctIndices?: number[]; // quiz only (rendering)
+	/** quiz fill-in-the-blank mode: the learner's input and per-blank verdict. */
+	blanks?: { given: string; correct: boolean }[];
 	committed?: string; // explain only (rendering): the model's committed answer
 	explanation?: string; // quiz only (rendering)
 	dismissed?: boolean;
@@ -492,6 +580,7 @@ export interface AnswerRequest {
 	values?: string[]; // option values
 	other?: string; // ask "Other"
 	text?: string; // ask text-mode
+	blanks?: string[]; // quiz fill-in-the-blank mode: learner input per blank, in blank order
 	thinking?: string; // the reasoning-on-the-question channel (was `note`)
 	readingThinking?: string; // the thinking-while-reading channel (check answers)
 	confidence?: number; // quiz only: 0-100 raw probability — 50 is a real coin flip, always sent (owner, 2026-10-01)
@@ -523,6 +612,7 @@ export interface QuestionFormDraft {
 	thinking: string;
 	other: string;
 	text: string;
+	blanks?: string[];
 	confidenceIndex: number;
 }
 
@@ -721,6 +811,32 @@ export function isCorrect(selectedIndices: number[], correctIndices: number[]): 
 	return a.every((v, i) => v === b[i]);
 }
 
+/** Fill-in-the-blank comparison key: trims, collapses repeated whitespace,
+ *  normalizes full-width/half-width forms (NFKC) and ignores case. Authored
+ *  `accept` variants carry every meaningful alternative. */
+export function normalizeBlankAnswer(value: string): string {
+	return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function isBlankCorrect(given: string, blank: QuizBlank): boolean {
+	const normalized = normalizeBlankAnswer(given);
+	return normalized.length > 0 && blank.accept.some((accepted) => normalizeBlankAnswer(accepted) === normalized);
+}
+
+/** Grade every blank in authored order. Missing inputs grade wrong. */
+export function gradeBlanks(given: readonly string[], blanks: readonly QuizBlank[]): { given: string; correct: boolean }[] {
+	return blanks.map((blank, i) => {
+		const value = (given[i] ?? "").trim();
+		return { given: value, correct: isBlankCorrect(value, blank) };
+	});
+}
+
+/** Text-only rendering of a fill-in-the-blank question's gaps (side chat,
+ *  session markdown, previews): `{{1}}` → `____`. Non-blank text is unchanged. */
+export function blankPlaceholdersToGaps(question: string): string {
+	return question.replace(/\{\{\d+\}\}/g, "____");
+}
+
 // ─── arming + answering ─────────────────────────────────────────────────────
 
 export function toClientQuestion(qd: QuestionData): ClientQuestion {
@@ -773,7 +889,15 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 	if (qd.kind === "quiz") {
 		base.correctIndices = qd.correctIndices ?? [];
 		base.explanation = qd.explanation;
-		base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
+		if (qd.blanks && qd.blanks.length > 0) {
+			// Fill-in-the-blank: grade each gap on the client and keep the
+			// per-blank record (what was typed + whether that gap was right).
+			const graded = gradeBlanks(req.blanks ?? [], qd.blanks);
+			if (!base.dontKnow) base.blanks = graded;
+			base.correct = base.dontKnow ? false : graded.length > 0 && graded.every((blank) => blank.correct);
+		} else {
+			base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
+		}
 		// The confidence slider rides on real quiz answers only — never on
 		// "I don't know" (no answer, no probability). Clamped defensively;
 		// the dock snaps to the grid, the record accepts any integer.
@@ -829,6 +953,8 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 		});
 	if (ad.text) out.text = expandCitationsForModel(ad.text);
 	if (ad.other) out.other = expandCitationsForModel(ad.other);
+	if (Array.isArray(ad.blanks) && ad.blanks.length > 0)
+		out.blanks = ad.blanks.map((blank) => ({ given: expandCitationsForModel(blank.given), correct: blank.correct }));
 	// The verdict + stated confidence are the learner's PERFORMANCE — new
 	// information the model needs for its next move. (dontKnow implies
 	// incorrect and carries no confidence: both stay implicit.)

@@ -19,11 +19,13 @@ import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { QuestionPreview } from "@/components/question-preview";
+import { BlankQuestion } from "@/components/blank-question";
 import { cn } from "@/lib/utils";
 import {
 	buildAnswer,
 	toClientQuestion,
 	normalizeQuizType,
+	blankPlaceholdersToGaps,
 	CONFIDENCE_STOPS,
 	DEFAULT_CONFIDENCE_INDEX,
 	emptyDockSelection,
@@ -51,7 +53,7 @@ import {
 	keyOrigin,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
-import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import { LearnerImageStrip, PickImagesButton, useLearnerImageClipboard } from "./learner-image-clipboard";
 import type { ClipboardImageDraft } from "./clipboard-images";
 import { ConfidenceControl, QC_CONFIDENCE_ROW, QC_CONFIDENCE_LABEL, QC_CONFIDENCE_TRACK, QC_CONFIDENCE_VALUE } from "@/components/confidence-rail";
 import { QuestionOptionRow, QuestionOptionMark, QC_OPTION_LIST, QC_OPTION_ROW, QC_OPTION_MARK, QC_OPTION_LABEL, QC_OPTION_LETTER } from "@/components/question-option-presentation";
@@ -264,12 +266,16 @@ export function QuestionDock({
 	if (!parsed) {
 		return <MalformedQuestion />;
 	}
+	const barQuestion =
+		canonical === "quiz" && "blanks" in parsed && parsed.blanks?.length
+			? blankPlaceholdersToGaps(parsed.question)
+			: parsed.question;
 	return (
 		<>
 			{!expanded && (
 				<QuestionDockBar
 					toolName={canonical}
-					question={parsed.question}
+					question={barQuestion}
 					onExpand={() => {
 						if (isDictationActive()) void finishDictation().then(onExpand, () => {});
 						else onExpand();
@@ -420,11 +426,14 @@ function QuestionDockForm({
 		const askInput = kind === "ask" ? (input as AskToolInput) : null;
 		const explainInput = kind === "explain" ? (input as ExplainToolInput) : null;
 		const multi = input instanceof Object && "multiSelect" in input ? input.multiSelect === true : false;
+		const blanks = quizInput?.blanks && quizInput.blanks.length > 0 ? quizInput.blanks : undefined;
 		const mode: QuestionMode =
 			kind === "quiz"
-				? multi
-					? "multi-select"
-					: "single-select"
+				? blanks
+					? "blanks"
+					: multi
+						? "multi-select"
+						: "single-select"
 				: askInput?.options?.length
 					? multi
 						? "multi-select"
@@ -442,12 +451,17 @@ function QuestionDockForm({
 			mode,
 			options: ordered,
 			optionOrder,
+			...(blanks ? { blanks } : {}),
 			createdAt: new Date().toISOString(),
 		};
 		if (quizInput) {
-			const resolved = resolveCorrect(quizInput.correctAnswer, ordered);
-			if (resolved.error) console.error("[quiz] correctAnswer did not resolve:", resolved.error);
-			q.correctIndices = resolved.indices;
+			if (blanks) {
+				q.correctIndices = [];
+			} else {
+				const resolved = resolveCorrect(quizInput.correctAnswer, ordered);
+				if (resolved.error) console.error("[quiz] correctAnswer did not resolve:", resolved.error);
+				q.correctIndices = resolved.indices;
+			}
 			q.explanation = quizInput.explanation;
 		}
 		if (explainInput) {
@@ -469,10 +483,26 @@ function QuestionDockForm({
 	const [thinking, setThinking] = useState(initialDraft?.thinking ?? "");
 	const [other, setOther] = useState(initialDraft?.other ?? "");
 	const [text, setText] = useState(initialDraft?.text ?? "");
+	// Fill-in-the-blank inputs, mirrored in a ref for the submit/finish-dictation
+	// path exactly like the text fields above.
+	const [blankValues, setBlankValues] = useState<string[]>(() =>
+		Array.from({ length: qd.blanks?.length ?? 0 }, (_, index) => initialDraft?.blanks?.[index] ?? ""),
+	);
+	const blankValuesRef = useRef(blankValues);
+	const updateBlank = (index: number, value: string) => {
+		const next = [...blankValuesRef.current];
+		next[index - 1] = value;
+		blankValuesRef.current = next;
+		setBlankValues(next);
+		setSel((prev) => (prev.dontKnow ? { ...prev, dontKnow: false } : prev));
+	};
 	// Mirrors the working out for the side thread (nudges respond to it).
 	useEffect(() => {
-		if (workingRef) workingRef.current = (qd.mode === "text" ? text : thinking).trim();
-	}, [workingRef, qd.mode, text, thinking]);
+		if (!workingRef) return;
+		const working =
+			qd.mode === "text" ? text : qd.mode === "blanks" ? [...blankValues, thinking].filter((value) => value.trim()).join(" ") : thinking;
+		workingRef.current = working.trim();
+	}, [workingRef, qd.mode, text, thinking, blankValues]);
 	useEffect(() => () => { if (workingRef) workingRef.current = ""; }, [workingRef]);
 	/* Refs MIRROR the two dictation-target fields ("nothing gets lost"
 	 * round, owner 2026-10-01): the run's flush lands via setState, which
@@ -520,7 +550,9 @@ function QuestionDockForm({
 	const nativeCanSubmit =
 		qd.mode === "text"
 			? text.trim().length > 0 || clipboard.images.length > 0
-			: sel.dontKnow || (sel.otherSelected && other.trim().length > 0) || sel.selected.size > 0;
+			: qd.mode === "blanks"
+				? sel.dontKnow || (blankValues.length === (qd.blanks?.length ?? 0) && blankValues.every((value) => value.trim().length > 0))
+				: sel.dontKnow || (sel.otherSelected && other.trim().length > 0) || sel.selected.size > 0;
 
 	const canSubmit = nativeCanSubmit || hasPendingInput?.(qd) === true;
 	const currentQuestion = useRef(qd); currentQuestion.current = qd;
@@ -533,6 +565,7 @@ function QuestionDockForm({
 			const { sel, other, confIdx } = formValues.current;
 			return { question: qd, draft: { dontKnow: sel.dontKnow,
 				values: [...sel.selected].flatMap(index => qd.options[index] ? [qd.options[index]!.value] : []),
+				...(qd.mode === "blanks" ? { blanks: [...blankValuesRef.current] } : {}),
 				otherSelected: sel.otherSelected, other, text: answerTextRef.current, thinking: thinkingTextRef.current,
 				...(kind === "quiz" ? { confidence: CONFIDENCE_STOPS[confIdx] } : {}) } };
 		};
@@ -540,7 +573,7 @@ function QuestionDockForm({
 		return () => { if (viewReader.current === read) viewReader.current = null; };
 	}, [viewReader, qd, kind]);
 	const viewPresentationKey = JSON.stringify({ ...toClientQuestion(qd), questionType: qd.questionType });
-	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, sel, other, text, thinking, confIdx, viewPresentationKey]);
+	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, sel, other, text, thinking, blankValues, confIdx, viewPresentationKey]);
 	const submit = () => {
 		if (!canSubmit || compactionRunning || preparing) return;
 		if (onPrepareSubmission) {
@@ -567,6 +600,7 @@ function QuestionDockForm({
 			values: [...sel.selected].map((i) => qd.options[i]!.value),
 			other: sel.otherSelected ? other : undefined,
 			text: qd.mode === "text" ? answerTextRef.current : undefined,
+			blanks: qd.mode === "blanks" && !sel.dontKnow ? blankValuesRef.current.map((value) => value.trim()) : undefined,
 			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
 			// Always sent on quiz answers (owner: 50 must mean 50, never
 			// "untouched"); buildAnswer drops it on "I don't know".
@@ -579,6 +613,7 @@ function QuestionDockForm({
 			thinking: thinkingTextRef.current,
 			other,
 			text: answerTextRef.current,
+			...(qd.mode === "blanks" ? { blanks: [...blankValuesRef.current] } : {}),
 			confidenceIndex: confIdx,
 		});
 		return req;
@@ -620,9 +655,11 @@ function QuestionDockForm({
 	const thinkingRef = useRef<HTMLDivElement>(null);
 	// One row past the options is the trailing row: quiz → don't-know,
 	// ask → Other (a question never has both). Text mode (ask/explain)
-	// has no rows — the composer IS the answer surface.
+	// has no rows — the composer IS the answer surface. Fill-in-the-blank
+	// keeps the clickable don't-know row but skips the row keyboard machine:
+	// its inline inputs own Tab/Enter natively.
 	const optionCount = qd.mode === "text" ? 0 : qd.options.length;
-	const rowCount = qd.mode === "text" ? 0 : optionCount + 1;
+	const rowCount = qd.mode === "text" || qd.mode === "blanks" ? 0 : optionCount + 1;
 
 	const kbdAct = (idx: number, event: KeyboardEvent) => {
 		if (idx < optionCount) toggle(idx);
@@ -888,9 +925,17 @@ function QuestionDockForm({
 			<div className={QC_LABEL}>
 				{questionCardLabel(toolName, kind, qd.questionType)}
 				{qd.mode === "multi-select" && " · select all that apply"}
+				{qd.mode === "blanks" && " · fill in the blanks"}
 			</div>
 			<div className={QC_QUESTION}>
-				<ToolContentResponse>{qd.question}</ToolContentResponse>
+				{qd.mode === "blanks" ? (
+					<BlankQuestion
+						question={qd.question}
+						state={{ values: blankValues, editable: true, onChange: updateBlank, onSubmit: submit }}
+					/>
+				) : (
+					<ToolContentResponse>{qd.question}</ToolContentResponse>
+				)}
 			</div>
 			{qd.context && (
 				<div className={QC_CONTEXT}>
@@ -1140,13 +1185,16 @@ function QuestionDockForm({
 						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
 								{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
 						</span>
-						<Button
-							type="submit"
-							disabled={!canSubmit || compactionRunning || preparing}
-							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
-						>
-							Submit answer
-						</Button>
+						<div className="ml-auto flex items-center gap-1.5">
+							<PickImagesButton clipboard={clipboard} disabled={compactionRunning || preparing} />
+							<Button
+								type="submit"
+								disabled={!canSubmit || compactionRunning || preparing}
+								className="h-9 rounded-[6px] px-3.5 text-sm font-medium"
+							>
+								Submit answer
+							</Button>
+						</div>
 					</div>
 				</div>
 			</form>

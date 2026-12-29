@@ -30,6 +30,7 @@ export async function builtinClipboardSubmission(question: QuestionData, raw: An
 	return { type: "answer", answer: {
 		...(raw.dontKnow !== undefined ? { dontKnow: raw.dontKnow } : {}), ...(raw.values !== undefined ? { values: raw.values } : {}),
 		...(raw.other !== undefined ? { other: raw.other } : {}), ...(raw.text !== undefined ? { text: raw.text } : {}),
+		...(raw.blanks !== undefined ? { blanks: raw.blanks } : {}),
 		...(raw.confidence !== undefined ? { confidence: raw.confidence } : {}), images: question.mode === "text" ? images : [],
 	}, thinking: { text: raw.thinking ?? "", images: question.mode === "text" ? [] : images }, readingThinking: { text: readingThinking, images: [] } };
 }

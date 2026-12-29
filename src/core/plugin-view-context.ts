@@ -23,6 +23,7 @@ export interface PluginNativeQuestionViewDraft {
   readonly otherSelected: boolean;
   readonly other: string;
   readonly text: string;
+  readonly blanks?: readonly string[];
   readonly thinking: string;
   readonly readingThinking: string;
   readonly confidence?: number;
