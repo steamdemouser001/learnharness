@@ -1195,6 +1195,60 @@ export function Chat({
 	// composer, then its comment popover. The transcript's scroll element
 	// arrives late (StickToBottom attaches it), so it is reported up.
 	const [transcriptElement, setTranscriptElement] = useState<HTMLElement | null>(null);
+	// Older transcript rows opt into content-visibility: auto only after they
+	// have been laid out once at their real height. Never-measured history
+	// rows stay normally laid out instead of taking a placeholder height.
+	const transcriptRowObserverRef = useRef<IntersectionObserver | null>(null);
+	const observedTranscriptRowsRef = useRef<WeakSet<HTMLElement> | null>(null);
+	if (!observedTranscriptRowsRef.current) observedTranscriptRowsRef.current = new WeakSet();
+	useEffect(() => {
+		if (!transcriptElement || typeof IntersectionObserver === "undefined") return;
+		// A rebuilt observer (element change, Activity hide/show) must re-observe
+		// rows the previous observer had seen but not measured yet.
+		const observed = new WeakSet<HTMLElement>();
+		observedTranscriptRowsRef.current = observed;
+		const observer = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				const row = entry.target as HTMLElement;
+				// The row may have been rewound/branched out of "older" before
+				// the observer delivered; never mark a current row as skippable.
+				if (!row.hasAttribute("data-older-transcript-row")) {
+					observer.unobserve(row);
+					observed.delete(row);
+					continue;
+				}
+				const rect = row.getBoundingClientRect();
+				if (rect.height <= 0) continue;
+				// contain-intrinsic-block-size is a content-box measure; strip
+				// padding/border so a skipped row keeps its real border-box height.
+				const style = getComputedStyle(row);
+				const chrome = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+					+ (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+				const height = rect.height - chrome;
+				if (height <= 0) continue;
+				row.style.setProperty("contain-intrinsic-block-size", `auto ${Math.ceil(height)}px`);
+				row.setAttribute("data-transcript-measured", "");
+				observer.unobserve(row);
+				observed.delete(row);
+			}
+		}, { root: transcriptElement, rootMargin: "400px 0px" });
+		transcriptRowObserverRef.current = observer;
+		return () => {
+			observer.disconnect();
+			if (transcriptRowObserverRef.current === observer) transcriptRowObserverRef.current = null;
+		};
+	}, [transcriptElement]);
+	useEffect(() => {
+		const observer = transcriptRowObserverRef.current;
+		const observed = observedTranscriptRowsRef.current!;
+		if (!observer || !transcriptElement) return;
+		for (const row of transcriptElement.querySelectorAll<HTMLElement>("[data-transcript-row][data-older-transcript-row]:not([data-transcript-measured])")) {
+			if (observed.has(row)) continue;
+			observed.add(row);
+			observer.observe(row);
+		}
+	}, [transcriptElement, transcriptRows]);
 	const [citationEdit, setCitationEdit] = useState<CitationEditTarget | null>(null);
 	const lastCiteInputRef = useRef<HTMLElement | null>(null);
 	const citeInput = useCallback(() => {
@@ -3298,8 +3352,11 @@ export function DockOverlay({
 
 	// The settled block height (gradient excluded), offered to the spacer.
 	// Only ever called with NATURAL heights — never the animated mid-morph
-	// value (the iso effect's getAnimations guard wraps every call).
+	// value (the iso effect's getAnimations guard wraps every call), and never
+	// while the width morph is still settling (its finish offers the natural
+	// height instead).
 	const measureBlock = () => {
+		if (widthMorphRef.current?.animating()) return;
 		const b = blockRef.current;
 		if (b) offer(b.getBoundingClientRect().height);
 	};

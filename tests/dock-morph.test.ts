@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { createDockMorph, naturalDockHeight } from "../components/dock-morph.ts";
 
 // Deterministic CSS/WAAPI geometry seam; browser frame verification is separate.
-function fixture() {
+function fixture({ withFinished = false }: { withFinished?: boolean } = {}) {
 	let timeline = 0;
 	let natural = 44;
 	let visible = 44;
@@ -18,9 +18,16 @@ function fixture() {
 	};
 	const animations: ReturnType<typeof makeAnimation>[] = [];
 	function makeAnimation(frames: Keyframe[], options: KeyframeAnimationOptions) {
+		let resolveFinished: (() => void) | undefined;
+		let rejectFinished: ((reason: Error) => void) | undefined;
+		const finished = withFinished ? new Promise<void>((resolve, reject) => {
+			resolveFinished = resolve;
+			rejectFinished = reject;
+		}) : undefined;
 		const animation = {
 			frames, duration: options.duration, currentTime: 0 as number | null,
 			playState: "running", pending: false, cancelled: false, retargets: 0,
+			finished,
 			effect: {
 				setKeyframes(next: Keyframe[]) { animation.frames = next; animation.retargets++; },
 				updateTiming(timing: OptionalEffectTiming) {
@@ -30,7 +37,12 @@ function fixture() {
 					if (typeof timing.duration === "number" && animation.currentTime !== null && animation.currentTime >= timing.duration) animation.playState = "finished";
 				},
 			},
-			cancel() { this.cancelled = true; this.playState = "idle"; },
+			cancel() { this.cancelled = true; this.playState = "idle"; rejectFinished?.(new Error("cancelled")); },
+			settle() {
+				if (this.playState === "finished") return;
+				this.playState = "finished";
+				resolveFinished?.();
+			},
 		};
 		return animation;
 	}
@@ -69,7 +81,7 @@ function fixture() {
 			for (const animation of animations) {
 				if (animation.playState !== "running" || animation.currentTime === null) continue;
 				animation.currentTime += ms;
-				if (animation.currentTime >= Number(animation.duration)) animation.playState = "finished";
+				if (animation.currentTime >= Number(animation.duration)) animation.settle();
 			}
 		},
 		set natural(value: number) { natural = value; },
@@ -250,6 +262,68 @@ describe("dock opening height retargeting", () => {
 		f.layout("question:true", true);
 		assert.equal(f.animations.length, 1);
 		f.morph.dispose();
+	});
+});
+
+describe("settled geometry after the height morph", () => {
+	it("reports the retargeted settled height when the opening animation finishes", async () => {
+		const f = fixture({ withFinished: true });
+		const animation = f.start();
+		assert.equal(f.reserves, 2);
+		f.advance(10);
+		f.natural = 357.56;
+		f.visible = 88;
+		f.morph.retarget("question:true");
+		f.advance(110);
+		assert.equal(animation.playState, "finished");
+		await animation.finished;
+		assert.equal(f.reserves, 3);
+	});
+	it("does not report a cancelled animation's finish", async () => {
+		const f = fixture({ withFinished: true });
+		const animation = f.start();
+		f.morph.dispose();
+		await animation.finished?.catch(() => {});
+		assert.equal(animation.cancelled, true);
+		assert.equal(f.reserves, 2);
+	});
+	it("does not report a replaced animation's finish", async () => {
+		const f = fixture({ withFinished: true });
+		const opening = f.start();
+		f.natural = 300;
+		f.layout("practice:true", true);
+		assert.equal(opening.cancelled, true);
+		const replacement = f.animations.at(-1)!;
+		await opening.finished?.catch(() => {});
+		await Promise.resolve();
+		assert.equal(f.reserves, 3);
+		f.advance(120);
+		await replacement.finished;
+		assert.equal(f.reserves, 4);
+	});
+	it("does not report a finished animation superseded before its callback ran", async () => {
+		const f = fixture({ withFinished: true });
+		const opening = f.start();
+		opening.settle();
+		f.natural = 300;
+		f.layout("practice:true", true);
+		const replacement = f.animations.at(-1)!;
+		assert.notEqual(replacement, opening);
+		await Promise.resolve();
+		assert.equal(f.reserves, 3);
+		f.advance(120);
+		await replacement.finished;
+		assert.equal(f.reserves, 4);
+	});
+	it("reports settled geometry once for an un-retargeted finish", async () => {
+		const f = fixture({ withFinished: true });
+		const animation = f.start();
+		assert.equal(f.reserves, 2);
+		f.advance(120);
+		assert.equal(animation.playState, "finished");
+		await animation.finished;
+		await Promise.resolve();
+		assert.equal(f.reserves, 3);
 	});
 });
 

@@ -1432,21 +1432,18 @@ header.lh-wco-gutter div:has(> [data-testid="recording-sign"]) {
 	rotate: 90deg;
 }
 
-/* Let Chromium remember a row's measured height before it becomes older.
-   Adding the estimate only at that transition can use the 800px fallback
-   for a frame and clamp the transcript's scroll position. */
-[data-transcript-row] {
-	contain-intrinsic-block-size: auto 800px;
-}
-
-/* The latest learner turn and the question dock stay fully laid out. */
-[data-older-transcript-row] {
+/* Only older rows that have already been laid out at their real height may
+   skip rendering offscreen; chat.tsx marks them and carries their measured
+   content-box height inline as contain-intrinsic-block-size. Never-measured
+   history rows stay normally laid out instead of taking a placeholder height
+   and shifting scroll geometry. */
+[data-older-transcript-row][data-transcript-measured] {
 	content-visibility: auto;
 }
 
 /* A short entry's bottom-aligned trigger or a dock-only action may overhang
    its row. Let those controls paint without losing their hit box. */
-.lh-transcript-assistant[data-older-transcript-row]:has(.lh-transcript-action-rail:is([data-at-anchor], [data-bleed])) {
+.lh-transcript-assistant[data-older-transcript-row][data-transcript-measured]:has(.lh-transcript-action-rail:is([data-at-anchor], [data-bleed])) {
 	content-visibility: visible;
 }
 

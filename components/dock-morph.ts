@@ -36,6 +36,9 @@ export function createDockMorph() {
 		layout(shell: HTMLElement, key: string, opening: boolean, onNaturalLayout: () => void) {
 			if (previous?.shell === shell && previous.key === key) {
 				if (owned && live(owned.animation)) return;
+				// A finished owner settles here instead of leaving a duplicate
+				// report for its pending finish callback.
+				owned = null;
 				previous.height = shell.getBoundingClientRect().height;
 				onNaturalLayout();
 				return;
@@ -48,6 +51,13 @@ export function createDockMorph() {
 					{ height: `${previous.height}px` }, { height: `${height}px` },
 				], { duration: DURATION, easing: EASING });
 				owned = { shell, key, animation, opening, target: height, duration: DURATION };
+				// A retarget moves the animation target without touching the
+				// transcript reserve; report settled geometry when it finishes.
+				animation.finished?.then?.(() => {
+					if (owned?.animation !== animation) return;
+					owned = null;
+					onNaturalLayout();
+				}, () => {});
 			}
 			previous = { shell, key, height };
 		},
