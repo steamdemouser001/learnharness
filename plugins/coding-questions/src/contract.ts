@@ -12,7 +12,23 @@ export type CodingQuestionPayload = CodingPayload & { modelSolution: string };
 
 const executionInstructions = "On submission the exact learner code is written to answer.txt in a fresh working directory, and tests.code is sent unchanged to the standard input of tests.program with tests.args. Choose arguments that read a program from stdin, such as python3 with ['-'], node with ['-'], or a shell with ['-s']; use the test code to load answer.txt, create any small driver files, compile if needed, and actually check the answer. Exit 0 only when the supplied tests pass; a nonzero exit means tests failed. Runtimes/compilers must already be installed; never install or download runtimes, compilers, or packages, or change machine configuration. Executables are resolved through the application's PATH or an explicit path. The run has a 30-second limit and captures at most 64 KiB each of stdout and stderr. Temporary files are removed afterward. Any language is permitted; highlighting depends on the bundled catalog. After submission, review the learner's exact code, separate thinking, and recorded test outcome. Tests passed/failed are observations, not proof of correctness.";
 
-export const instructions = "When a teaching prediction or understanding check calls for writing or editing code, you may use coding_question. Specify the language, optionally supply starter code, and always supply tests:{program,args,code} and modelSolution. Write modelSolution as Markdown with the model code in a fenced code block and an optional explanation; author it with the question, not after seeing the learner's answer. It is preserved with the question and revealed only in the answered transcript, not executed or automatically checked. " + executionInstructions;
+const codingQuestionExample = JSON.stringify({
+  type: "check",
+  nodeId: "your-plan-node-id",
+  question: "Write a function square(x) that returns x * x.",
+  payload: {
+    language: "python",
+    starterCode: "def square(x):\n    pass\n",
+    modelSolution: "```python\ndef square(x):\n    return x * x\n```\n\nMultiply x by itself.",
+    tests: {
+      program: "python3",
+      args: ["-"],
+      code: "from pathlib import Path\nns = {}\nexec(compile(Path('answer.txt').read_text(encoding='utf-8'), 'answer.txt', 'exec'), ns)\nassert ns['square'](3) == 9\nassert ns['square'](-2) == 4\nprint('tests passed')\n",
+    },
+  },
+});
+
+export const instructions = "When a teaching prediction or understanding check calls for writing or editing code, you may use coding_question. Call it with the complete argument object {type, nodeId, question, payload:{language, starterCode?, modelSolution, tests:{program,args,code}}} — never an empty or partial payload; the coding_question tool description includes a complete JSON argument example. Specify the language, optionally supply starter code, and always supply tests:{program,args,code} and modelSolution. Write modelSolution as Markdown with the model code in a fenced code block and an optional explanation; author it with the question, not after seeing the learner's answer. It is preserved with the question and revealed only in the answered transcript, not executed or automatically checked. " + executionInstructions;
 
 export const practiceInstructions = "When a practice problem calls for writing or editing code, use coding_problem. Supply the host's statement, mode, optional target, and committed modelSolution, plus payload:{language,starterCode?,tests:{program,args,code}}. Write modelSolution as Markdown with fenced solution code and an optional explanation; commit it when posing, not after seeing learner submissions. Never execute the model solution. " + executionInstructions + " A practice problem accepts repeated submissions. Test results are per-submission observations, not the final assessment and not an automatic conclusion. Review the code, separate thinking and test observations, and allow revisions. Only the existing conclude tool records your final assessment and closes the problem; the host then reveals the original committed modelSolution. Do not reveal it before conclusion.";
 
@@ -56,7 +72,7 @@ export const definition = {
   answerSchema: { type: "string", pattern: "\\S" },
   teach: {
     toolName: "coding_question",
-    description: "Ask the learner to write or edit code. Supply a language, optional starter code, required tests:{program,args,code}, and a required Markdown modelSolution containing fenced solution code and an optional explanation. On submission the tests run against answer.txt using installed user tools, then you receive the full code, separate thinking, and test outcome. Tests passed/failed do not mean correct/incorrect.",
+    description: "Ask the learner to write or edit code. Supply a language, optional starter code, required tests:{program,args,code}, and a required Markdown modelSolution containing fenced solution code and an optional explanation. On submission the tests run against answer.txt using installed user tools, then you receive the full code, separate thinking, and test outcome. Tests passed/failed do not mean correct/incorrect. Complete arguments example (JSON; replace nodeId with the real plan node id and adapt language/tests to the question): " + codingQuestionExample,
   },
 } satisfies PluginQuestionTypeDefinition;
 
