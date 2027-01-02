@@ -40,6 +40,29 @@ DICT.update({
 if os.path.exists('patch/extra-dict.json'):
     DICT.update(json.load(open('patch/extra-dict.json', encoding='utf-8')))
 
+# 社区插件汉化词典与规则（activity-heatmap / backdrop / study-timer / usage-tracker）
+if os.path.exists('patch/plugin-dict.json'):
+    DICT.update(json.load(open('patch/plugin-dict.json', encoding='utf-8')))
+
+PLUGIN_RULES = []
+POST_RULES = []
+if os.path.exists('patch/plugin-rules.json'):
+    _pr = json.load(open('patch/plugin-rules.json', encoding='utf-8'))
+    PLUGIN_RULES = _pr.get('rules', [])
+    POST_RULES = _pr.get('postRules', [])
+
+
+def js_rules(items, global_flag=False):
+    out = []
+    for item in items:
+        flags = item.get('flags', '')
+        if global_flag and 'g' not in flags:
+            flags += 'g'
+        flag_part = ', ' + json.dumps(flags) if flags else ''
+        out.append('[new RegExp(' + json.dumps(item['re'], ensure_ascii=False) + flag_part + '), ' + json.dumps(item['to'], ensure_ascii=False) + ']')
+    return '[\n    ' + ',\n    '.join(out) + '\n  ]'
+
+
 os.makedirs('patch', exist_ok=True)
 
 JS_TEMPLATE = r'''/* LearnHarness 简体中文界面翻译补丁 (runtime DOM translator)
@@ -70,6 +93,11 @@ JS_TEMPLATE = r'''/* LearnHarness 简体中文界面翻译补丁 (runtime DOM tr
     [/^(\d+)\s+chains?$/, "$1 条推理链"]
   ];
 
+  // 社区插件（activity-heatmap / backdrop / study-timer / usage-tracker）动态文案规则
+  var PLUGIN_RULES = __PLUGIN_RULES__;
+  // 已翻译文本中的内嵌英文单位/片段（全局替换）
+  var POST_RULES = __POST_RULES__;
+
   var SKIP_SELECTOR = ".lh-prose, code, pre, kbd, samp, .katex, [contenteditable='true'], [contenteditable=''], [data-lh-zh-skip]";
   var SKIP_ATTR_SELECTOR = ".lh-prose, code, pre, kbd, samp, .katex, [data-lh-zh-skip]";
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, CODE: 1, PRE: 1, KBD: 1, SAMP: 1 };
@@ -90,12 +118,52 @@ JS_TEMPLATE = r'''/* LearnHarness 简体中文界面翻译补丁 (runtime DOM tr
     return false;
   }
 
+  function postProcess(text) {
+    for (var i = 0; i < POST_RULES.length; i++) {
+      text = text.replace(POST_RULES[i][0], POST_RULES[i][1]);
+    }
+    return text;
+  }
+
   function translateCore(core) {
-    if (Object.prototype.hasOwnProperty.call(DICT, core)) return DICT[core];
-    for (var i = 0; i < RULES.length; i++) {
-      if (RULES[i][0].test(core)) return core.replace(RULES[i][0], RULES[i][1]);
+    if (Object.prototype.hasOwnProperty.call(DICT, core)) return postProcess(DICT[core]);
+    var i;
+    for (i = 0; i < RULES.length; i++) {
+      if (RULES[i][0].test(core)) return postProcess(core.replace(RULES[i][0], RULES[i][1]));
+    }
+    for (i = 0; i < PLUGIN_RULES.length; i++) {
+      if (PLUGIN_RULES[i][0].test(core)) return postProcess(core.replace(PLUGIN_RULES[i][0], PLUGIN_RULES[i][1]));
+    }
+    // 插件文本中的前导项目符号 "· xxx"
+    var bullet = /^·\s+([\s\S]+)$/.exec(core);
+    if (bullet) {
+      var bz = translateCore(bullet[1]);
+      if (bz !== null) return "· " + bz;
+    }
+    // 插件文本中以 " · " 拼接的多段句子：逐段翻译
+    if (core.indexOf(" · ") !== -1) {
+      var parts = core.split(" · ");
+      var changed = false, out = [];
+      for (i = 0; i < parts.length; i++) {
+        var pz = translateCore(parts[i]);
+        if (pz !== null) { out.push(pz); changed = true; } else out.push(parts[i]);
+      }
+      if (changed) return out.join(" · ");
     }
     return null;
+  }
+
+  // 长段落（如插件脚注）：按句拆分后逐句翻译
+  function translateSentences(core) {
+    if (core.length < 60 || !/[.!?]\s/.test(core)) return null;
+    var pieces = core.split(/(?<=[.!?])\s+/);
+    if (pieces.length < 2) return null;
+    var changed = false, out = [];
+    for (var i = 0; i < pieces.length; i++) {
+      var z = translateCore(pieces[i]);
+      if (z !== null) { out.push(z); changed = true; } else out.push(pieces[i]);
+    }
+    return changed ? out.join(" ") : null;
   }
 
   function translateTextValue(value) {
@@ -103,15 +171,17 @@ JS_TEMPLATE = r'''/* LearnHarness 简体中文界面翻译补丁 (runtime DOM tr
     var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(value);
     var core = m[2];
     if (!core) return null;
-    if (/[\u4e00-\u9fff]/.test(core)) return null;
+    // 注意：不因文本含中文而直接跳过——插件日期等文本可能中英混排
+    //（如 "1月1日周一: 25 min"），规则均为英文锚定，不会重复改写中文文本。
     var zh = translateCore(core);
+    if (zh === null) zh = translateSentences(core);
     if (zh === null) return null;
     return m[1] + zh + m[3];
   }
 
   function processTextNode(node) {
     var value = node.nodeValue;
-    if (!value || value.length > 400 || !/[A-Za-z]/.test(value)) return;
+    if (!value || value.length > 4000 || !/[A-Za-z]/.test(value)) return;
     if (inSkip(node)) return;
     var zh = translateTextValue(value);
     if (zh !== null && zh !== value) node.nodeValue = zh;
@@ -209,7 +279,10 @@ JS_TEMPLATE = r'''/* LearnHarness 简体中文界面翻译补丁 (runtime DOM tr
 '''
 
 dict_json = json.dumps(DICT, ensure_ascii=False, indent=1)
-js = JS_TEMPLATE.replace('__DICT__', dict_json).replace('__COUNT__', str(len(DICT)))
+js = (JS_TEMPLATE.replace('__DICT__', dict_json)
+      .replace('__COUNT__', str(len(DICT)))
+      .replace('__PLUGIN_RULES__', js_rules(PLUGIN_RULES))
+      .replace('__POST_RULES__', js_rules(POST_RULES, global_flag=True)))
 open('patch/zh-i18n.js', 'w', encoding='utf-8').write(js)
 json.dump(DICT, open('patch/zh-dict.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('wrote patch/zh-i18n.js', len(js), 'bytes,', len(DICT), 'entries')

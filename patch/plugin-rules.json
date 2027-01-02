@@ -1,0 +1,1426 @@
+{
+ "rules": [
+  {
+   "re": "^(\\d[\\d,]*)\\s+min$",
+   "to": "$1 分钟"
+  },
+  {
+   "re": "^(\\d+)\\s+h\\s+(\\d{2})\\s+min$",
+   "to": "$1 小时 $2 分钟"
+  },
+  {
+   "re": "^(\\d+)\\s+h$",
+   "to": "$1 小时"
+  },
+  {
+   "re": "^≈\\s+(\\d[\\d,]*)\\s+min$",
+   "to": "约 $1 分钟"
+  },
+  {
+   "re": "^≈\\s+(\\d+)h\\s+(\\d{2})m$",
+   "to": "约 $1 小时 $2 分钟"
+  },
+  {
+   "re": "^(\\d+)h\\s+(\\d{2})m$",
+   "to": "$1 小时 $2 分钟"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+words?$",
+   "to": "$1 词"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(day|days)$",
+   "to": "$1 天"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(action|actions)$",
+   "to": "$1 次活动"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(session|sessions)$",
+   "to": "$1 个会话"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(idea|ideas)$",
+   "to": "$1 个想法"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(message|messages)$",
+   "to": "$1 条消息"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(answer|answers)$",
+   "to": "$1 个回答"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(practice submission|practice submissions)$",
+   "to": "$1 次练习提交"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(check|checks)$",
+   "to": "$1 次检测"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(break|breaks)$",
+   "to": "$1 次休息"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(call|calls)$",
+   "to": "$1 次调用"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(turn|turns)$",
+   "to": "$1 轮次"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(event|events)$",
+   "to": "$1 个事件"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(model|models)$",
+   "to": "$1 个模型"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(override|overrides)$",
+   "to": "$1 项覆盖"
+  },
+  {
+   "re": "^(\\d[\\d,]*)\\s+(unpriced event|unpriced events)$",
+   "to": "$1 个未定价事件"
+  },
+  {
+   "re": "^In (\\d{4})$",
+   "to": "$1 年"
+  },
+  {
+   "re": "^In (\\d{4}) · ≈ (\\d+) a day$",
+   "to": "$1 年 · 日均约 $2 次活动"
+  },
+  {
+   "re": "^In (\\d{4}) · ≈ (.+) a day$",
+   "to": "$1 年 · 日均约 $2"
+  },
+  {
+   "re": "^of (.+) · (\\d+) days? met in (\\d{4})$",
+   "to": "目标 $1 · $3 年达标 $2 天"
+  },
+  {
+   "re": "^Action on (.+)$",
+   "to": "$1 有 1 次活动"
+  },
+  {
+   "re": "^Actions on (.+)$",
+   "to": "$1 的活动次数"
+  },
+  {
+   "re": "^Activity in (\\d{4})\\. Use the arrow keys to move between days and Enter to open one\\.$",
+   "to": "$1 年活动。使用方向键在日期之间移动，按 Enter 打开某一天。"
+  },
+  {
+   "re": "^(.+): (\\d+) actions?(, .*)?$",
+   "to": "$1：$2 次活动$3"
+  },
+  {
+   "re": "^under (\\d+) min$",
+   "to": "低于 $1 分钟"
+  },
+  {
+   "re": "^(\\d+)–(\\d+) min$",
+   "to": "$1–$2 分钟"
+  },
+  {
+   "re": "^(\\d+)\\+ min$",
+   "to": "$1+ 分钟"
+  },
+  {
+   "re": "^≈ ([^·]+) active$",
+   "to": "约 $1活跃"
+  },
+  {
+   "re": "^first action (.+), last (.+)$",
+   "to": "首次活动 $1，末次 $2"
+  },
+  {
+   "re": "^at (\\d{1,2}:\\d{2}(?: [AP]M)?)$",
+   "to": "发生于 $1"
+  },
+  {
+   "re": "^At (\\d{1,2}:\\d{2}(?: [AP]M)?)$",
+   "to": "发生于 $1"
+  },
+  {
+   "re": "^(\\d[\\d,]*) of (.+) goal$",
+   "to": "$1 / 目标 $2"
+  },
+  {
+   "re": "^(.+) of it this week$",
+   "to": "本周占 $1"
+  },
+  {
+   "re": "^Up (\\d[\\d,]*) on last week's (\\d[\\d,]*)$",
+   "to": "比上周多 $1 次（上周 $2 次）"
+  },
+  {
+   "re": "^(\\d[\\d,]*) more to beat last week's (\\d[\\d,]*)$",
+   "to": "再做 $1 次即可超过上周的 $2 次"
+  },
+  {
+   "re": "^(\\d[\\d,]*) more to reach (\\d[\\d,]*)$",
+   "to": "再做 $1 次达到 $2"
+  },
+  {
+   "re": "^≈ ([0-9][0-9,.]*(?:h \\d{2}m| min|h)?)$",
+   "to": "约 $1"
+  },
+  {
+   "re": "^About (.+) pages across messages, answers and practice$",
+   "to": "在消息、回答和练习中约 $1 页"
+  },
+  {
+   "re": "^Answered on (.+)$",
+   "to": "回答于 $1"
+  },
+  {
+   "re": "^(\\d[\\d,]*) reasoning chains? connects? them$",
+   "to": "$1 条推理链将它们连接"
+  },
+  {
+   "re": "^Most active around (.+), and on (.+)$",
+   "to": "最活跃时段约为 $1，常在$2"
+  },
+  {
+   "re": "^(\\d[\\d,]*) of 30 active$",
+   "to": "30 天中活跃 $1 天"
+  },
+  {
+   "re": "^Learning here for (\\d[\\d,]*) days?, since (.+)$",
+   "to": "已在这里学习 $1 天，始于 $2"
+  },
+  {
+   "re": "^(\\d[\\d,]*) days? to go$",
+   "to": "还差 $1 天"
+  },
+  {
+   "re": "^This (\\d[\\d,]*)-day streak is your longest so far$",
+   "to": "这次连续 $1 天是你目前最长的纪录"
+  },
+  {
+   "re": "^Keep going to beat your record of (\\d[\\d,]*) days?$",
+   "to": "继续坚持，打破你 $1 天的纪录"
+  },
+  {
+   "re": "^([\\d.]+)% correct$",
+   "to": "正确率 $1%"
+  },
+  {
+   "re": "^Across (\\d[\\d,]*) checks?$",
+   "to": "共 $1 次检测"
+  },
+  {
+   "re": "^(\\d[\\d,]*)× “I don’t know”$",
+   "to": "$1 次“我不知道”"
+  },
+  {
+   "re": "^By weekday · (\\d{4})$",
+   "to": "按星期 · $1 年"
+  },
+  {
+   "re": "^By hour of day · (\\d{4})$",
+   "to": "按时段 · $1 年"
+  },
+  {
+   "re": "^From (.+) to (.+)$",
+   "to": "从 $1 到 $2"
+  },
+  {
+   "re": "^In (\\d+) sessions?$",
+   "to": "在 $1 个会话中"
+  },
+  {
+   "re": "^Teaching sessions$",
+   "to": "教学会话"
+  },
+  {
+   "re": "^Practice sessions$",
+   "to": "练习会话"
+  },
+  {
+   "re": "^Couldn't refresh your activity, so this may be out of date\\. ?(.*)$",
+   "to": "无法刷新你的活动数据，因此可能已过期。$1"
+  },
+  {
+   "re": "^Couldn't load activity\\. ?(.*)$",
+   "to": "无法加载活动数据。$1"
+  },
+  {
+   "re": "^No All activity yet\\.$",
+   "to": "还没有任何活动。"
+  },
+  {
+   "re": "^No Teaching activity yet\\.$",
+   "to": "还没有教学活动。"
+  },
+  {
+   "re": "^No Practice activity yet\\.$",
+   "to": "还没有练习活动。"
+  },
+  {
+   "re": "^No (.+) activity yet\\.$",
+   "to": "还没有$1活动。"
+  },
+  {
+   "re": "^Emerald colour$",
+   "to": "翠绿色"
+  },
+  {
+   "re": "^Teal colour$",
+   "to": "青绿色"
+  },
+  {
+   "re": "^Blue colour$",
+   "to": "蓝色"
+  },
+  {
+   "re": "^Indigo colour$",
+   "to": "靛蓝色"
+  },
+  {
+   "re": "^Violet colour$",
+   "to": "紫罗兰色"
+  },
+  {
+   "re": "^Pink colour$",
+   "to": "粉色"
+  },
+  {
+   "re": "^Rose colour$",
+   "to": "玫红色"
+  },
+  {
+   "re": "^Orange colour$",
+   "to": "橙色"
+  },
+  {
+   "re": "^Amber colour$",
+   "to": "琥珀色"
+  },
+  {
+   "re": "^Colour (\\d+) of your gradient$",
+   "to": "渐变颜色 $1"
+  },
+  {
+   "re": "^Remove colour (\\d+)$",
+   "to": "移除颜色 $1"
+  },
+  {
+   "re": "^Preview of your heatmap with this gradient, Jan to Dec$",
+   "to": "使用此渐变的热力图预览：1 月至 12 月"
+  },
+  {
+   "re": "^Preview of your heatmap with this gradient, top to bottom$",
+   "to": "使用此渐变的热力图预览：从上到下"
+  },
+  {
+   "re": "^Preview of your heatmap with this gradient, corner to corner$",
+   "to": "使用此渐变的热力图预览：从一角到另一角"
+  },
+  {
+   "re": "^Preview of your heatmap with this gradient, centre out$",
+   "to": "使用此渐变的热力图预览：从中心向外"
+  },
+  {
+   "re": "^Use a whole number of minutes from 0 to (\\d+)\\.$",
+   "to": "请使用 0 到 $1 之间的整数分钟。"
+  },
+  {
+   "re": "^Not saved: (.+)$",
+   "to": "未保存：$1"
+  },
+  {
+   "re": "^Using (.+)\\.$",
+   "to": "正在使用 $1。"
+  },
+  {
+   "re": "^Next long break in (.+)$",
+   "to": "距离下次长休息还有 $1"
+  },
+  {
+   "re": "^Next break in (.+)$",
+   "to": "距离下次休息还有 $1"
+  },
+  {
+   "re": "^On a break, (.+) left$",
+   "to": "休息中，剩余 $1"
+  },
+  {
+   "re": "^Today ([^·]+) of ([^·]+)$",
+   "to": "今日 $1 / 目标 $2"
+  },
+  {
+   "re": "^Today ([^·]+)$",
+   "to": "今日 $1"
+  },
+  {
+   "re": "^Streak (\\d+) days?$",
+   "to": "连续 $1 天"
+  },
+  {
+   "re": "^of (.+) goal$",
+   "to": "目标 $1"
+  },
+  {
+   "re": "^Show all \\((\\d+)\\)$",
+   "to": "显示全部（$1）"
+  },
+  {
+   "re": "^Show first (\\d+)$",
+   "to": "先显示 $1 条"
+  },
+  {
+   "re": "^(\\d+) taken, (\\d+) skipped$",
+   "to": "已休息 $1 次，跳过 $2 次"
+  },
+  {
+   "re": "^This session: no time today · (.+) in all$",
+   "to": "本会话：今日暂无时间 · 累计 $1"
+  },
+  {
+   "re": "^This session: (.+) today · (.+) in all$",
+   "to": "本会话：今日 $1 · 累计 $2"
+  },
+  {
+   "re": "^You have studied (.+) since your last break\\. Round (\\d+) of (\\d+)\\.$",
+   "to": "你已学习 $1（自上次休息起）。第 $2 / $3 轮。"
+  },
+  {
+   "re": "^You have studied (.+) since your last break\\.$",
+   "to": "你已学习 $1（自上次休息起）。"
+  },
+  {
+   "re": "^Take a (.+) break$",
+   "to": "休息 $1"
+  },
+  {
+   "re": "^Snooze (\\d+) min$",
+   "to": "稍后提醒 $1 分钟"
+  },
+  {
+   "re": "^Your (.+) break has ended\\.$",
+   "to": "你的 $1休息已结束。"
+  },
+  {
+   "re": "^Study time over the last (\\d+) days: (.+) in total\\. Longest day: (.+), (.+)\\.$",
+   "to": "最近 $1 天的学习时间：总计 $2。最长一天：$3，$4。"
+  },
+  {
+   "re": "^Study time over the last (\\d+) days: (.+) in total\\.$",
+   "to": "最近 $1 天的学习时间：总计 $2。"
+  },
+  {
+   "re": "^Break (\\d+)m$",
+   "to": "休息 $1 分钟"
+  },
+  {
+   "re": "^Study (\\d+)m$",
+   "to": "学习 $1 分钟"
+  },
+  {
+   "re": "^Study interval must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "学习时长必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Short break must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "短休息必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Long break must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "长休息必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Rounds before a long break must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "长休息前的轮数必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Snooze must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "稍后提醒必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Idle limit must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "空闲上限必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Daily goal must be a whole number from (\\d+) to (\\d+)\\.$",
+   "to": "每日目标必须是 $1 到 $2 之间的整数。"
+  },
+  {
+   "re": "^Break reminders must be on or off\\.$",
+   "to": "休息提醒必须为开启或关闭。"
+  },
+  {
+   "re": "^Sound must be on or off\\.$",
+   "to": "声音必须为开启或关闭。"
+  },
+  {
+   "re": "^Time per session must be on or off\\.$",
+   "to": "按会话计时必须为开启或关闭。"
+  },
+  {
+   "re": "^(.+) Your records were not changed\\.$",
+   "to": "$1 你的记录未被更改。"
+  },
+  {
+   "re": "^Updating from (.+)…$",
+   "to": "正在从 $1 更新…"
+  },
+  {
+   "re": "^Couldn't get live prices: (.+) Using the bundled prices\\.$",
+   "to": "无法获取实时价格：$1 使用内置价格。"
+  },
+  {
+   "re": "^Live prices from (.+) will download shortly\\.$",
+   "to": "来自 $1 的实时价格即将下载。"
+  },
+  {
+   "re": "^Live prices from (.+), updated (.+)\\.$",
+   "to": "来自 $1 的实时价格，更新于 $2。"
+  },
+  {
+   "re": "^Live prices from (.+), updated (.+)\\. Last update failed: (.+)$",
+   "to": "来自 $1 的实时价格，更新于 $2。上次更新失败：$3"
+  },
+  {
+   "re": "^(.+) Last update failed: (.+)$",
+   "to": "$1 上次更新失败：$2"
+  },
+  {
+   "re": "^Update failed: (.+)$",
+   "to": "更新失败：$1"
+  },
+  {
+   "re": "^Saved override for (.+)\\.$",
+   "to": "已保存 $1 的覆盖价格。"
+  },
+  {
+   "re": "^Removed override for (.+)\\.$",
+   "to": "已移除 $1 的覆盖价格。"
+  },
+  {
+   "re": "^Input price per 1M tokens for (.+)$",
+   "to": "输入：$1 每 100 万 token 的价格"
+  },
+  {
+   "re": "^Output price per 1M tokens for (.+)$",
+   "to": "输出：$1 每 100 万 token 的价格"
+  },
+  {
+   "re": "^Cache read price per 1M tokens for (.+)$",
+   "to": "缓存读取：$1 每 100 万 token 的价格"
+  },
+  {
+   "re": "^Cache write price per 1M tokens for (.+)$",
+   "to": "缓存写入：$1 每 100 万 token 的价格"
+  },
+  {
+   "re": "^Edit override for (.+)$",
+   "to": "编辑 $1 的覆盖价格"
+  },
+  {
+   "re": "^Override for (.+)$",
+   "to": "覆盖 $1 的价格"
+  },
+  {
+   "re": "^Some usage sources are incomplete: (.+)$",
+   "to": "部分用量来源不完整：$1"
+  },
+  {
+   "re": "^(.+) unavailable: (.+)$",
+   "to": "$1 不可用：$2"
+  },
+  {
+   "re": "^(.+) unavailable$",
+   "to": "$1 不可用"
+  },
+  {
+   "re": "^(.+) partial: (.+)$",
+   "to": "$1 部分可用：$2"
+  },
+  {
+   "re": "^(.+) partial$",
+   "to": "$1 部分可用"
+  },
+  {
+   "re": "^Show all \\((.+)\\)$",
+   "to": "显示全部（$1）"
+  },
+  {
+   "re": "^Showing top (.+) of (.+)$",
+   "to": "显示前 $1 / 共 $2"
+  },
+  {
+   "re": "^Week of (.+)$",
+   "to": "$1 所在周"
+  },
+  {
+   "re": "^(.+): (.+)\\. Total (.+)\\.$",
+   "to": "$1：$2。总计 $3。"
+  },
+  {
+   "re": "^(.+)\\. Use left and right arrow keys to inspect buckets\\.$",
+   "to": "$1。使用左右方向键查看各个时间区间。"
+  },
+  {
+   "re": "^(.+): (.+), (.+)\\. Click to show on chart\\.$",
+   "to": "$1：$2，$3。点击在图表上显示。"
+  },
+  {
+   "re": "^(.+): (.+), (.+)\\. Click to hide on chart\\.$",
+   "to": "$1：$2，$3。点击在图表上隐藏。"
+  },
+  {
+   "re": "^Daily cost \\(API-equivalent\\)$",
+   "to": "每日费用（API 等效）"
+  },
+  {
+   "re": "^Daily cost$",
+   "to": "每日费用"
+  },
+  {
+   "re": "^Hourly cost \\(API-equivalent\\)$",
+   "to": "每小时费用（API 等效）"
+  },
+  {
+   "re": "^Hourly cost$",
+   "to": "每小时费用"
+  },
+  {
+   "re": "^Weekly cost \\(API-equivalent\\)$",
+   "to": "每周费用（API 等效）"
+  },
+  {
+   "re": "^Weekly cost$",
+   "to": "每周费用"
+  },
+  {
+   "re": "^Daily processed tokens$",
+   "to": "每日处理的 token"
+  },
+  {
+   "re": "^Hourly processed tokens$",
+   "to": "每小时处理的 token"
+  },
+  {
+   "re": "^Weekly processed tokens$",
+   "to": "每周处理的 token"
+  },
+  {
+   "re": "^(\\d[\\d,]*) events? with cost hidden$",
+   "to": "$1 个事件费用已隐藏"
+  },
+  {
+   "re": "^(\\d[\\d,]*) sources ▾$",
+   "to": "$1 个来源 ▾"
+  },
+  {
+   "re": "^(\\d+) days ago$",
+   "to": "$1 天前"
+  },
+  {
+   "re": "^live, updated (.+)$",
+   "to": "实时，更新于 $1"
+  },
+  {
+   "re": "^Your override, priced as (.+)$",
+   "to": "你的覆盖价格（按 $1 计价）"
+  },
+  {
+   "re": "^LearnHarness model list, priced as (.+)$",
+   "to": "LearnHarness 模型列表（按 $1 计价）"
+  },
+  {
+   "re": "^(.+), live, priced as (.+)$",
+   "to": "$1 实时（按 $2 计价）"
+  },
+  {
+   "re": "^(.+), live$",
+   "to": "$1 实时"
+  },
+  {
+   "re": "^Bundled prices, (.+), priced as (.+)$",
+   "to": "内置价格（$1，按 $2 计价）"
+  },
+  {
+   "re": "^Bundled prices, (.+)$",
+   "to": "内置价格（$1）"
+  },
+  {
+   "re": "^(.+) of calls billed by provider; other calls estimated at ×(.+) this price$",
+   "to": "$1 的调用由提供商计费；其余调用按此价格的 ×$2 估算"
+  },
+  {
+   "re": "^(.+) of calls billed by provider$",
+   "to": "$1 的调用由提供商计费"
+  },
+  {
+   "re": "^(\\d+) min ago$",
+   "to": "$1 分钟前"
+  },
+  {
+   "re": "^(\\d+) h ago$",
+   "to": "$1 小时前"
+  },
+  {
+   "re": "^(\\d[\\d,]*) days ago$",
+   "to": "$1 天前"
+  },
+  {
+   "re": "^([^\\s]+%) of cost · (.+) tokens$",
+   "to": "占费用 $1 · $2 token"
+  },
+  {
+   "re": "^([^\\s]+%) of tokens · (.+)$",
+   "to": "占 token $1 · $2"
+  },
+  {
+   "re": "^Unpriced · (.+) tokens$",
+   "to": "未定价 · $1 token"
+  },
+  {
+   "re": "^Cost hidden · (.+) tokens$",
+   "to": "费用已隐藏 · $1 token"
+  },
+  {
+   "re": "^\\(of which (.+) reasoning\\)$",
+   "to": "（其中 $1 为推理）"
+  },
+  {
+   "re": "^\\+ (.+) cache write$",
+   "to": "+ $1 缓存写入"
+  },
+  {
+   "re": "^(.+) reasoning$",
+   "to": "$1 推理"
+  },
+  {
+   "re": "^(.+%) hit$",
+   "to": "缓存命中 $1"
+  },
+  {
+   "re": "^(.+) of the cost is what the provider billed \\(OpenRouter reports the real charge per call\\); the rest is estimated from prices, and calls with no price aren't included\\.$",
+   "to": "费用的 $1 由提供商计费（OpenRouter 报告每次调用的真实扣费）；其余部分根据价格估算，且不包含无价格的调用。"
+  },
+  {
+   "re": "^(.+) of the cost is what the provider billed \\(OpenRouter reports the real charge per call\\); the rest is estimated from prices\\.$",
+   "to": "费用的 $1 由提供商计费（OpenRouter 报告每次调用的真实扣费）；其余部分根据价格估算。"
+  },
+  {
+   "re": "^All of the cost is what the provider billed \\(OpenRouter reports the real charge per call\\)(, and calls with no price aren't included)?\\.$",
+   "to": "全部费用均由提供商计费（OpenRouter 报告每次调用的真实扣费）$1。"
+  },
+  {
+   "re": "^(\\d[\\d,]*) aggregate job record was priced from summed totals\\.$",
+   "to": "$1 条聚合任务记录按合计总量计价。"
+  },
+  {
+   "re": "^(\\d[\\d,]*) aggregate job records were priced from summed totals\\.$",
+   "to": "$1 条聚合任务记录按合计总量计价。"
+  },
+  {
+   "re": "^(\\d[\\d,]*) record without a billed cost was estimated at the rate the provider billed for the same model\\.$",
+   "to": "$1 条无计费金额的记录按提供商对同一模型的计费费率估算。"
+  },
+  {
+   "re": "^(\\d[\\d,]*) records without a billed cost were estimated at the rate the provider billed for the same model\\.$",
+   "to": "$1 条无计费金额的记录按提供商对同一模型的计费费率估算。"
+  },
+  {
+   "re": "^(\\d[\\d,]*) record was$",
+   "to": "$1 条记录"
+  },
+  {
+   "re": "^(\\d[\\d,]*) records were$",
+   "to": "$1 条记录"
+  },
+  {
+   "re": "^(\\d[\\d,]*) record without a billed cost was$",
+   "to": "$1 条无计费金额的记录"
+  },
+  {
+   "re": "^(\\d[\\d,]*) records without a billed cost were$",
+   "to": "$1 条无计费金额的记录"
+  },
+  {
+   "re": "^Open session: (.+)$",
+   "to": "打开会话：$1"
+  },
+  {
+   "re": "^(\\d[\\d,]*) sess$",
+   "to": "$1 个会话"
+  },
+  {
+   "re": "^(\\d[\\d,]*) calls?$",
+   "to": "$1 次调用"
+  },
+  {
+   "re": "^(\\d[\\d,]*) sessions?$",
+   "to": "$1 个会话"
+  },
+  {
+   "re": "^(\\d[\\d,]*) turns?$",
+   "to": "$1 轮次"
+  },
+  {
+   "re": "^(\\d[\\d,]*) overrides?$",
+   "to": "$1 项覆盖"
+  },
+  {
+   "re": "^(\\d[\\d,]*) without a price$",
+   "to": "$1 项无价格"
+  },
+  {
+   "re": "^(\\d[\\d,]*) min$",
+   "to": "$1 分钟"
+  },
+  {
+   "re": "^(\\d[\\d,]*) h$",
+   "to": "$1 小时"
+  },
+  {
+   "re": "^(\\d{1,2}) AM$",
+   "to": "上午 $1 点"
+  },
+  {
+   "re": "^(\\d{1,2}) PM$",
+   "to": "下午 $1 点"
+  },
+  {
+   "re": "^(\\d{1,2}):(\\d{2}) AM$",
+   "to": "上午 $1:$2"
+  },
+  {
+   "re": "^(\\d{1,2}):(\\d{2}) PM$",
+   "to": "下午 $1:$2"
+  },
+  {
+   "re": "^(\\d{1,2}):(\\d{2})–(\\d{1,2}):(\\d{2}) AM$",
+   "to": "上午 $1:$2–$3:$4"
+  },
+  {
+   "re": "^(\\d{1,2}):(\\d{2})–(\\d{1,2}):(\\d{2}) PM$",
+   "to": "下午 $1:$2–$3:$4"
+  },
+  {
+   "re": "^(.+): (.+) \\((.+%)\\)$",
+   "to": "$1：$2（$3）"
+  },
+  {
+   "re": "^(.+): ([\\d.]+ ?(?:min|h)(?: \\d{2} min)?)$",
+   "to": "$1：$2"
+  },
+  {
+   "re": "^(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), )?(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d+(?:, \\d{4})?$",
+   "to": "$&"
+  },
+  {
+   "re": "^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d+(?:, \\d{4})?(?:,? \\d{1,2}(?::\\d{2})? (?:AM|PM))?(?: – .+)?$",
+   "to": "$&"
+  },
+  {
+   "re": "^([A-Z]{3}), ([A-Z]{3}) (\\d+)$",
+   "to": "$1, $2 $3"
+  },
+  {
+   "re": "^([A-Z]{3}) (\\d+)$",
+   "to": "$1 $2"
+  },
+  {
+   "re": "^Group: Provider ▾$",
+   "to": "分组：提供商 ▾"
+  },
+  {
+   "re": "^Group: Model ▾$",
+   "to": "分组：模型 ▾"
+  },
+  {
+   "re": "^Group: Source ▾$",
+   "to": "分组：来源 ▾"
+  },
+  {
+   "re": "^All kinds ▾$",
+   "to": "全部类型 ▾"
+  },
+  {
+   "re": "^Teaching ▾$",
+   "to": "教学 ▾"
+  },
+  {
+   "re": "^Practice ▾$",
+   "to": "练习 ▾"
+  },
+  {
+   "re": "^Conversation ▾$",
+   "to": "对话 ▾"
+  },
+  {
+   "re": "^Extraction ▾$",
+   "to": "提取 ▾"
+  },
+  {
+   "re": "^Jobs ▾$",
+   "to": "任务 ▾"
+  },
+  {
+   "re": "^Plugins ▾$",
+   "to": "插件 ▾"
+  }
+ ],
+ "postRules": [
+  {
+   "re": ", ≈ (\\d[\\d,]*) min active",
+   "to": "，约 $1 分钟活跃"
+  },
+  {
+   "re": ", under a minute active",
+   "to": "，活跃不足 1 分钟"
+  },
+  {
+   "re": ", goal met",
+   "to": "，已达标"
+  },
+  {
+   "re": ", today",
+   "to": "，今天"
+  },
+  {
+   "re": ", (\\d+) of (.+) goal",
+   "to": "，$1 / 目标 $2"
+  },
+  {
+   "re": "(\\d+) min ago\\b",
+   "to": "$1 分钟前"
+  },
+  {
+   "re": "(\\d+) h ago\\b",
+   "to": "$1 小时前"
+  },
+  {
+   "re": "(\\d+) days? ago\\b",
+   "to": "$1 天前"
+  },
+  {
+   "re": "(\\d[\\d,]*) h (\\d{2}) min",
+   "to": "$1 小时 $2 分钟"
+  },
+  {
+   "re": "(\\d[\\d,]*)h (\\d{2})m",
+   "to": "$1 小时 $2 分钟"
+  },
+  {
+   "re": "(\\d[\\d,]*) h\\b",
+   "to": "$1 小时"
+  },
+  {
+   "re": "(\\d[\\d,]*) min\\b",
+   "to": "$1 分钟"
+  },
+  {
+   "re": "(\\d[\\d,]*) days?\\b",
+   "to": "$1 天"
+  },
+  {
+   "re": "(\\d[\\d,]*) breaks?\\b",
+   "to": "$1 次休息"
+  },
+  {
+   "re": "(\\d[\\d,]*) actions?\\b",
+   "to": "$1 次活动"
+  },
+  {
+   "re": "(\\d[\\d,]*) sessions?\\b",
+   "to": "$1 个会话"
+  },
+  {
+   "re": "(\\d[\\d,]*) words?\\b",
+   "to": "$1 词"
+  },
+  {
+   "re": "(\\d[\\d,]*) ideas?\\b",
+   "to": "$1 个想法"
+  },
+  {
+   "re": "(\\d[\\d,]*) checks?\\b",
+   "to": "$1 次检测"
+  },
+  {
+   "re": "(\\d[\\d,]*) messages?\\b",
+   "to": "$1 条消息"
+  },
+  {
+   "re": "(\\d[\\d,]*) answers?\\b",
+   "to": "$1 个回答"
+  },
+  {
+   "re": "(\\d[\\d,]*) practice submissions?\\b",
+   "to": "$1 次练习提交"
+  },
+  {
+   "re": "(\\d[\\d,]*) calls?\\b",
+   "to": "$1 次调用"
+  },
+  {
+   "re": "(\\d[\\d,]*) turns?\\b",
+   "to": "$1 轮次"
+  },
+  {
+   "re": "(\\d[\\d,]*) events?\\b",
+   "to": "$1 个事件"
+  },
+  {
+   "re": "(\\d[\\d,]*) models?\\b",
+   "to": "$1 个模型"
+  },
+  {
+   "re": "(\\d[\\d,]*) overrides?\\b",
+   "to": "$1 项覆盖"
+  },
+  {
+   "re": "(\\d{1,2}):(\\d{2})–(\\d{1,2}):(\\d{2}) AM",
+   "to": "上午 $1:$2–$3:$4"
+  },
+  {
+   "re": "(\\d{1,2}):(\\d{2})–(\\d{1,2}):(\\d{2}) PM",
+   "to": "下午 $1:$2–$3:$4"
+  },
+  {
+   "re": "(\\d{1,2}):(\\d{2}) AM",
+   "to": "上午 $1:$2"
+  },
+  {
+   "re": "(\\d{1,2}):(\\d{2}) PM",
+   "to": "下午 $1:$2"
+  },
+  {
+   "re": "(\\d{1,2}) AM\\b",
+   "to": "上午 $1 点"
+  },
+  {
+   "re": "(\\d{1,2}) PM\\b",
+   "to": "下午 $1 点"
+  },
+  {
+   "re": "\\bJanuary\\b",
+   "to": "1 月"
+  },
+  {
+   "re": "\\bFebruary\\b",
+   "to": "2 月"
+  },
+  {
+   "re": "\\bMarch\\b",
+   "to": "3 月"
+  },
+  {
+   "re": "\\bApril\\b",
+   "to": "4 月"
+  },
+  {
+   "re": "\\bMay\\b",
+   "to": "5 月"
+  },
+  {
+   "re": "\\bJune\\b",
+   "to": "6 月"
+  },
+  {
+   "re": "\\bJuly\\b",
+   "to": "7 月"
+  },
+  {
+   "re": "\\bAugust\\b",
+   "to": "8 月"
+  },
+  {
+   "re": "\\bSeptember\\b",
+   "to": "9 月"
+  },
+  {
+   "re": "\\bOctober\\b",
+   "to": "10 月"
+  },
+  {
+   "re": "\\bNovember\\b",
+   "to": "11 月"
+  },
+  {
+   "re": "\\bDecember\\b",
+   "to": "12 月"
+  },
+  {
+   "re": "\\bJan\\b",
+   "to": "1 月"
+  },
+  {
+   "re": "\\bFeb\\b",
+   "to": "2 月"
+  },
+  {
+   "re": "\\bMar\\b",
+   "to": "3 月"
+  },
+  {
+   "re": "\\bApr\\b",
+   "to": "4 月"
+  },
+  {
+   "re": "\\bJun\\b",
+   "to": "6 月"
+  },
+  {
+   "re": "\\bJul\\b",
+   "to": "7 月"
+  },
+  {
+   "re": "\\bAug\\b",
+   "to": "8 月"
+  },
+  {
+   "re": "\\bSep\\b",
+   "to": "9 月"
+  },
+  {
+   "re": "\\bOct\\b",
+   "to": "10 月"
+  },
+  {
+   "re": "\\bNov\\b",
+   "to": "11 月"
+  },
+  {
+   "re": "\\bDec\\b",
+   "to": "12 月"
+  },
+  {
+   "re": "\\bMondays?\\b",
+   "to": "周一"
+  },
+  {
+   "re": "\\bTuesdays?\\b",
+   "to": "周二"
+  },
+  {
+   "re": "\\bWednesdays?\\b",
+   "to": "周三"
+  },
+  {
+   "re": "\\bThursdays?\\b",
+   "to": "周四"
+  },
+  {
+   "re": "\\bFridays?\\b",
+   "to": "周五"
+  },
+  {
+   "re": "\\bSaturdays?\\b",
+   "to": "周六"
+  },
+  {
+   "re": "\\bSundays?\\b",
+   "to": "周日"
+  },
+  {
+   "re": "\\bMonday\\b",
+   "to": "周一"
+  },
+  {
+   "re": "\\bTuesday\\b",
+   "to": "周二"
+  },
+  {
+   "re": "\\bWednesday\\b",
+   "to": "周三"
+  },
+  {
+   "re": "\\bThursday\\b",
+   "to": "周四"
+  },
+  {
+   "re": "\\bFriday\\b",
+   "to": "周五"
+  },
+  {
+   "re": "\\bSaturday\\b",
+   "to": "周六"
+  },
+  {
+   "re": "\\bSunday\\b",
+   "to": "周日"
+  },
+  {
+   "re": "\\bMon\\b",
+   "to": "周一"
+  },
+  {
+   "re": "\\bTue\\b",
+   "to": "周二"
+  },
+  {
+   "re": "\\bWed\\b",
+   "to": "周三"
+  },
+  {
+   "re": "\\bThu\\b",
+   "to": "周四"
+  },
+  {
+   "re": "\\bFri\\b",
+   "to": "周五"
+  },
+  {
+   "re": "\\bSat\\b",
+   "to": "周六"
+  },
+  {
+   "re": "\\bSun\\b",
+   "to": "周日"
+  },
+  {
+   "re": "\\bJANUARY\\b",
+   "to": "1 月"
+  },
+  {
+   "re": "\\bFEBRUARY\\b",
+   "to": "2 月"
+  },
+  {
+   "re": "\\bMARCH\\b",
+   "to": "3 月"
+  },
+  {
+   "re": "\\bAPRIL\\b",
+   "to": "4 月"
+  },
+  {
+   "re": "\\bMAY\\b",
+   "to": "5 月"
+  },
+  {
+   "re": "\\bJUNE\\b",
+   "to": "6 月"
+  },
+  {
+   "re": "\\bJULY\\b",
+   "to": "7 月"
+  },
+  {
+   "re": "\\bAUGUST\\b",
+   "to": "8 月"
+  },
+  {
+   "re": "\\bSEPTEMBER\\b",
+   "to": "9 月"
+  },
+  {
+   "re": "\\bOCTOBER\\b",
+   "to": "10 月"
+  },
+  {
+   "re": "\\bNOVEMBER\\b",
+   "to": "11 月"
+  },
+  {
+   "re": "\\bDECEMBER\\b",
+   "to": "12 月"
+  },
+  {
+   "re": "\\bJAN\\b",
+   "to": "1 月"
+  },
+  {
+   "re": "\\bFEB\\b",
+   "to": "2 月"
+  },
+  {
+   "re": "\\bMAR\\b",
+   "to": "3 月"
+  },
+  {
+   "re": "\\bAPR\\b",
+   "to": "4 月"
+  },
+  {
+   "re": "\\bJUN\\b",
+   "to": "6 月"
+  },
+  {
+   "re": "\\bJUL\\b",
+   "to": "7 月"
+  },
+  {
+   "re": "\\bAUG\\b",
+   "to": "8 月"
+  },
+  {
+   "re": "\\bSEP\\b",
+   "to": "9 月"
+  },
+  {
+   "re": "\\bOCT\\b",
+   "to": "10 月"
+  },
+  {
+   "re": "\\bNOV\\b",
+   "to": "11 月"
+  },
+  {
+   "re": "\\bDEC\\b",
+   "to": "12 月"
+  },
+  {
+   "re": "\\bMON\\b",
+   "to": "周一"
+  },
+  {
+   "re": "\\bTUE\\b",
+   "to": "周二"
+  },
+  {
+   "re": "\\bWED\\b",
+   "to": "周三"
+  },
+  {
+   "re": "\\bTHU\\b",
+   "to": "周四"
+  },
+  {
+   "re": "\\bFRI\\b",
+   "to": "周五"
+  },
+  {
+   "re": "\\bSAT\\b",
+   "to": "周六"
+  },
+  {
+   "re": "\\bSUN\\b",
+   "to": "周日"
+  },
+  {
+   "re": "\\bUnpriced\\b",
+   "to": "未定价"
+  },
+  {
+   "re": "\\bCost hidden\\b",
+   "to": "费用已隐藏"
+  },
+  {
+   "re": "\\bDaily cost \\(API-equivalent\\)",
+   "to": "每日费用（API 等效）"
+  },
+  {
+   "re": "\\bHourly cost \\(API-equivalent\\)",
+   "to": "每小时费用（API 等效）"
+  },
+  {
+   "re": "\\bWeekly cost \\(API-equivalent\\)",
+   "to": "每周费用（API 等效）"
+  },
+  {
+   "re": "\\bDaily cost\\b",
+   "to": "每日费用"
+  },
+  {
+   "re": "\\bHourly cost\\b",
+   "to": "每小时费用"
+  },
+  {
+   "re": "\\bWeekly cost\\b",
+   "to": "每周费用"
+  },
+  {
+   "re": "\\bDaily processed tokens\\b",
+   "to": "每日处理的 token"
+  },
+  {
+   "re": "\\bHourly processed tokens\\b",
+   "to": "每小时处理的 token"
+  },
+  {
+   "re": "\\bWeekly processed tokens\\b",
+   "to": "每周处理的 token"
+  },
+  {
+   "re": "\\bprocessed tokens\\b",
+   "to": "处理的 token"
+  },
+  {
+   "re": "\\bWeek of\\b",
+   "to": "所在周"
+  },
+  {
+   "re": "\\bAPI-equivalent\\b",
+   "to": "API 等效"
+  },
+  {
+   "re": "\\bCache read\\b",
+   "to": "缓存读取"
+  },
+  {
+   "re": "\\bCache write\\b",
+   "to": "缓存写入"
+  },
+  {
+   "re": "\\bInput\\b",
+   "to": "输入"
+  },
+  {
+   "re": "\\bOutput\\b",
+   "to": "输出"
+  },
+  {
+   "re": "(\\d[\\d.,]*%) of cost ·",
+   "to": "占费用 $1 ·"
+  },
+  {
+   "re": "(\\d[\\d.,]*%) of tokens ·",
+   "to": "占 token $1 ·"
+  },
+  {
+   "re": "(\\d[\\d.,]*%) hit\\b",
+   "to": "缓存命中 $1"
+  },
+  {
+   "re": "(\\d[\\d.,]*[KMBT]?) cache write\\b",
+   "to": "$1 缓存写入"
+  },
+  {
+   "re": "(\\d[\\d.,]*[KMBT]?) reasoning\\b",
+   "to": "$1 推理"
+  },
+  {
+   "re": "(\\d[\\d.,]*[KMBT]?) tokens\\b",
+   "to": "$1 token"
+  },
+  {
+   "re": "\\bConversation\\b",
+   "to": "对话"
+  },
+  {
+   "re": "\\bExtraction\\b",
+   "to": "提取"
+  },
+  {
+   "re": "\\bJobs\\b",
+   "to": "任务"
+  },
+  {
+   "re": "\\bPlugins\\b",
+   "to": "插件"
+  },
+  {
+   "re": "\\bunavailable\\b",
+   "to": "不可用"
+  },
+  {
+   "re": "\\bpartial\\b",
+   "to": "部分可用"
+  }
+ ]
+}
